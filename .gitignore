@@ -3,3 +3,7 @@ misc/
 .idea
 
 
+
+/target/
+*.sqlite*
+.env

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.canary.ai-phone.media</string>
+<key>CFBundleName</key><string>AI Phone Live</string>
+<key>NSMicrophoneUsageDescription</key><string>Stream microphone audio to MOSS-Live for voice interaction.</string>
+<key>NSCameraUsageDescription</key><string>Stream camera frames to MOSS-Live for visual questions.</string>
+</dict></plist>

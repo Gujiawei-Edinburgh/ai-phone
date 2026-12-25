@@ -1,0 +1,26 @@
+[package]
+name = "ai-phone"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+canary-agent-host = { path = "../github/lite-agent/canary-agent-host" }
+canary-agent-host-channel = { path = "../github/lite-agent/canary-agent-host-channel" }
+canary-agent-kernel = { path = "../github/lite-agent/canary-agent-kernel" }
+canary-agent-runtime = { path = "../github/lite-agent/canary-agent-runtime" }
+canary-agent-openai = { path = "../github/lite-agent/canary-agent-openai" }
+anyhow = "1"
+async-tungstenite = { version = "0.34", features = ["tokio-rustls-native-certs"] }
+futures-util = {version = "0.3", features=["sink"]}
+serde = {version="1",features=["derive"]}
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio","sqlite"] }
+tokio = { version = "1", features = ["macros","rt-multi-thread","sync","time","io-std","io-util","signal"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+cpal = "0.16"
+rubato = "0.16"
+sonora = "0.2"
+nokhwa = {version = "0.10", default-features = false, features = ["input-avfoundation"]}
+openh264 = "0.9"
