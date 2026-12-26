@@ -13,14 +13,16 @@ class NativeSession(
     private val app: Context,
     val id: Long,
     private val mode: Mode,
+    private val scope: String,
     private val manager: IAgentManager
 ) {
     companion object {
         init { System.loadLibrary("ai_phone_android") }
     }
 
-    private external fun run(app: Context, id: Long, config: String, video: Boolean, offline: Boolean): Boolean
+    private external fun run(app: Context, id: Long, config: String, scope: String, video: Boolean, offline: Boolean): Boolean
     private external fun submit(id: Long, kind: Int, bytes: ByteArray): Boolean
+    private external fun receive(id: Long, request: Long, payload: String): Boolean
     private external fun stop(id: Long)
 
     private val main = Handler(Looper.getMainLooper())
@@ -58,7 +60,7 @@ class NativeSession(
         thread(name = "canary-session") {
             try {
                 val config = if (mode.offline) "" else Settings.read(app)
-                run(app, id, config, mode.video, mode.offline)
+                run(app, id, config, scope, mode.video, mode.offline)
             } catch (_: Exception) {
                 // Provider and JNI errors may contain private content.
                 reason.compareAndSet(0, sessionError)
@@ -105,6 +107,15 @@ class NativeSession(
     }
 
     // JNI callbacks on the session worker. Keep these names in sync with bridge.rs.
+    fun perceive(request: Long, command: String) {
+        if (!isCancelled()) runCatching { manager.perceive(id, request, command) }
+            .onFailure { cancel(R.string.error_service) }
+    }
+
+    fun perceived(request: Long, payload: String) {
+        if (!isCancelled() && !receive(id, request, payload)) cancel(R.string.error_service)
+    }
+
     fun isCancelled() = cancelled.get()
     fun agentReady() { main.post { agentReady = true; checkReady() } }
 

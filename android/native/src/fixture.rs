@@ -7,7 +7,8 @@ use async_tungstenite::{
     WebSocketStream,
 };
 use canary_agent_runtime::{
-    model::ModelStreamHandler, DriverFuture, ModelDescriptor, ModelRequest, ModelResponse,
+    model::ModelStreamHandler, DriverFuture, ModelDescriptor, ModelFunctionCall, ModelRequest,
+    ModelResponse,
 };
 use futures_util::StreamExt;
 use serde_json::{json, Value};
@@ -22,12 +23,35 @@ impl ModelClient for Offline {
     }
     fn stream_complete<'a>(
         &'a self,
-        _: ModelRequest,
+        request: ModelRequest,
         _: &'a mut ModelStreamHandler<'a>,
     ) -> DriverFuture<'a, ModelResponse> {
-        Box::pin(async {
+        Box::pin(async move {
+            if request.functions.is_empty() {
+                return Ok(ModelResponse::AssistantMessage {
+                    text: "draft".into(),
+                });
+            }
+            // Exercise the real permission boundary and round trip over JNI and
+            // Binder. The debug peer must never receive actual coordinates.
+            let last = json!(request.messages.last());
+            if last["role"] == "user" {
+                return Ok(ModelResponse::FunctionCalls {
+                    calls: vec![ModelFunctionCall {
+                        call_id: format!("diagnostic-{}", request.messages.len()),
+                        name: "GetCurrentLocation".into(),
+                        arguments: json!({"delegation_id":"check"}),
+                    }],
+                });
+            }
+            let verified = last["role"] == "tool" && last["content"]["error"] == "offline";
             Ok(ModelResponse::AssistantMessage {
-                text: "verified".into(),
+                text: if verified {
+                    "verified"
+                } else {
+                    "unexpected result"
+                }
+                .into(),
             })
         })
     }

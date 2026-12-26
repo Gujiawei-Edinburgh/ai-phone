@@ -8,6 +8,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -40,7 +41,7 @@ class PerceptionTest {
 
     @After fun cleanup() {
         if (!::screen.isInitialized) return
-        prefs.edit().remove(PerceptionManager.UI_TREE).remove(PerceptionManager.LOCATION)
+        prefs.edit().remove(SHARE).remove(PerceptionManager.UI_TREE).remove(PerceptionManager.LOCATION)
             .remove(PerceptionManager.NOTIFICATION_APPS).commit()
         main { screen.finish() }
     }
@@ -111,6 +112,54 @@ class PerceptionTest {
         }
     }
 
+    private fun command(method: String, args: JSONObject = JSONObject()) =
+        JSONObject().put("method", method).put("args", args).toString()
+
+    @Test fun watchToolsAreOptInScopedAndDoNotDuplicateOverlappingWatches() {
+        val component = "dev.aiphone/.PhoneNotifications"
+        val source = "com.android.shell"
+        val queue = LinkedBlockingQueue<JSONObject>()
+        val watch = command("RegisterInterest", JSONObject(
+            """{"interest":"notification.posted:com.android.shell","registration_id":"reg1"}"""))
+        lateinit var bridge: WakePerception
+        fun next() = checkNotNull(queue.poll(3, TimeUnit.SECONDS))
+        try {
+            shell("cmd notification allow_listener $component")
+            SystemClock.sleep(900)
+            main {
+                bridge = WakePerception(app, false) { _, payload -> queue.offer(JSONObject(payload)) }
+                bridge.request(1, watch)
+                prefs.edit().putBoolean(SHARE, true).apply()
+                bridge.request(2, watch)
+                prefs.edit().putStringSet(PerceptionManager.NOTIFICATION_APPS, setOf(source)).apply()
+                bridge.request(3, watch)
+                bridge.request(4, watch.replace("reg1", "reg2"))
+            }
+            assertEquals("sharing_disabled", next().getString("error"))
+            assertEquals("permission_denied", next().getString("error"))
+            val first = next().getString("registration_id")
+            val second = next().getString("registration_id")
+            shell("cmd notification post -t Synthetic online hello")
+            val post = next()
+            assertEquals("hello", post.getString("text"))
+            assertEquals(2, post.getJSONArray("registration_ids").length())
+            assertEquals("reg1", first)
+            main { bridge.request(3, "") }
+            shell("cmd notification post -t Synthetic online updated")
+            val update = next()
+            assertEquals(1, update.getJSONArray("registration_ids").length())
+            assertEquals(second, update.getJSONArray("registration_ids").getString(0))
+            assertEquals(post.getString("notice_id"), update.getString("notice_id"))
+            assertEquals(2, update.getInt("revision"))
+            main { bridge.close() }
+            shell("cmd notification post -t Synthetic online ignored")
+            assertNull(queue.poll(600, TimeUnit.MILLISECONDS))
+        } finally {
+            main { bridge.close() }
+            shell("cmd notification disallow_listener $component")
+        }
+    }
+
     @Test fun oneLocationAndCancellation() {
         ui.grantRuntimePermission(app.packageName, ACCESS_COARSE_LOCATION)
         ui.grantRuntimePermission(app.packageName, ACCESS_FINE_LOCATION)
@@ -131,6 +180,14 @@ class PerceptionTest {
             assertEquals(12.34, fix.latitude, 0.001)
             assertEquals(56.78, fix.longitude, 0.001)
             assertNull(queue.poll(300, TimeUnit.MILLISECONDS))
+            val results = LinkedBlockingQueue<JSONObject>()
+            main {
+                prefs.edit().putBoolean(SHARE, true).apply()
+                WakePerception(app, false) { _, value -> results.offer(JSONObject(value)) }
+                    .request(1, command("GetCurrentLocation"))
+            }
+            shell("cmd location providers set-test-provider-location fused --location 12.34,56.78")
+            assertEquals(12.34, results.poll(16, TimeUnit.SECONDS)!!.getDouble("latitude"), 0.001)
         } finally {
             shell("cmd location providers remove-test-provider fused")
             shell("cmd appops set com.android.shell android:mock_location default")
@@ -155,6 +212,19 @@ class PerceptionTest {
             fun hasStart(node: UiNode): Boolean =
                 node.text == app.getString(R.string.start) || node.children.any(::hasStart)
             assertTrue(tree.roots.any(::hasStart))
+            val results = LinkedBlockingQueue<JSONObject>()
+            lateinit var bridge: WakePerception
+            main {
+                prefs.edit().putBoolean(SHARE, true).apply()
+                bridge = WakePerception(app, false) { _, value -> results.offer(JSONObject(value)) }
+                bridge.request(1, command("GetUiTree", JSONObject().put("expected_package", "other.app")))
+            }
+            assertEquals("wrong_app", results.poll(7, TimeUnit.SECONDS)!!.getString("error"))
+            main { bridge.request(2, command("GetUiTree", JSONObject().put("expected_package", app.packageName))) }
+            val snapshot = results.poll(7, TimeUnit.SECONDS)!!
+            assertEquals(app.packageName, snapshot.getString("package"))
+            assertTrue(snapshot.getJSONArray("roots").length() > 0)
+            main { bridge.close() }
             assertEquals(Phase.IDLE, AgentManagerService.session.phase)
             assertTrue(shell("dumpsys voiceinteraction").contains("mDisabledShowContext=3"))
         } finally {

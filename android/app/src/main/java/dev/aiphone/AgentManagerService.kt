@@ -100,6 +100,7 @@ class AgentManagerService : Service() {
     private var wake: PowerManager.WakeLock? = null
     private var controls: MediaSession? = null
     private var binding: ServiceConnection? = null
+    private var perception: WakePerception? = null
     private var runtime: IAgentRuntime? = null
     private var lastStartId = 0
     private var pendingFailure = 0
@@ -141,6 +142,14 @@ class AgentManagerService : Service() {
     }
 
     private val manager = object : IAgentManager.Stub() {
+        override fun perceive(token: Long, request: Long, command: String) {
+            if (Binder.getCallingUid() != Process.myUid()) return
+            main.post {
+                if (session.id != token) return@post
+                perception?.request(request, command)
+            }
+        }
+
         override fun ready(token: Long) {
             if (Binder.getCallingUid() != Process.myUid()) return
             main.post {
@@ -219,7 +228,17 @@ class AgentManagerService : Service() {
                     val peer = IAgentRuntime.Stub.asInterface(binder)
                     runtime = peer
                     try {
-                        peer.start(token, mode.video, mode.offline, manager)
+                        val scope = perceptionScope(mode.offline)
+                        perception = WakePerception(applicationContext, mode.offline) { request, payload ->
+                            if (session.id == token && session.phase != Phase.STOPPING) {
+                                try {
+                                    peer.perceived(token, request, payload)
+                                } catch (_: RemoteException) {
+                                    main.post { finish(token, R.string.error_service) }
+                                }
+                            }
+                        }
+                        peer.start(token, mode.video, mode.offline, scope, manager)
                     } catch (_: RemoteException) {
                         finish(token, R.string.error_service)
                     }
@@ -242,6 +261,7 @@ class AgentManagerService : Service() {
     private fun requestStop(error: Int = 0) {
         val next = session.stop()
         if (next == session) return
+        closePerception()
         publish(next)
         pendingFailure = error
         main.removeCallbacks(deadline)
@@ -260,7 +280,13 @@ class AgentManagerService : Service() {
         startForeground(NOTIFICATION, notification(state), types)
     }
 
+    private fun closePerception() {
+        perception?.close()
+        perception = null
+    }
+
     private fun release() {
+        closePerception()
         owner = null
         main.removeCallbacks(deadline)
         runtime = null

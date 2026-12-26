@@ -64,7 +64,9 @@
     <string name="background_voice">Continue in background</string>
     <string name="camera_live">Camera on</string>
     <string name="perception">Perception and privacy</string>
-    <string name="perception_help">Local checks only. These sources are not connected to the agent or sent to a model.</string>
+    <string name="perception_help">Each source needs your permission. Local checks stay on this phone.</string>
+    <string name="share_perception">Share with live agents</string>
+    <string name="share_help">Allow requested location, UI text and watched notifications to reach your backend model. Replies go to MOSS and may play aloud. Context stays in app memory across calls. Watches stop when the call ends. Changing these permissions resets history on the next call.</string>
     <string name="location_access">Allow location requests</string>
     <string name="check_location">Check current location</string>
     <string name="location_help">Choose approximate or precise access in Android. No background tracking.</string>

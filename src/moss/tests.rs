@@ -113,6 +113,7 @@ async fn exercise() {
     ws.send(transcript("0", &fake)).await.unwrap();
     assert!(matches!(events.recv().await,Some(crate::Output::User{text,..}) if text==fake));
     let draft = requests.recv().await.unwrap();
+    assert!(draft.0.functions.is_empty());
     draft.1.send(report()).unwrap();
     tokio::task::yield_now().await;
     ws.send(delegation("d0")).await.unwrap();

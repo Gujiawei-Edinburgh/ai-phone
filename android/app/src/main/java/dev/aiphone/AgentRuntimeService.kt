@@ -11,7 +11,7 @@ class AgentRuntimeService : Service() {
     private var destroyed = false
 
     private val runtime = object : IAgentRuntime.Stub() {
-        override fun start(token: Long, video: Boolean, offline: Boolean, manager: IAgentManager) {
+        override fun start(token: Long, video: Boolean, offline: Boolean, scope: String, manager: IAgentManager) {
             if (Binder.getCallingUid() != Process.myUid()) return
             main.post {
                 if (destroyed || current != null) {
@@ -19,7 +19,7 @@ class AgentRuntimeService : Service() {
                     return@post
                 }
                 val session = try {
-                    NativeSession(applicationContext, token, Mode(video, offline), manager)
+                    NativeSession(applicationContext, token, Mode(video, offline), scope, manager)
                 } catch (_: LinkageError) {
                     runCatching { manager.ended(token, R.string.error_service) }
                     return@post
@@ -37,6 +37,11 @@ class AgentRuntimeService : Service() {
                     runCatching { manager.ended(token, reason) }
                 }
             }
+        }
+
+        override fun perceived(token: Long, request: Long, payload: String) {
+            if (Binder.getCallingUid() != Process.myUid()) return
+            main.post { current?.takeIf { it.id == token }?.perceived(request, payload) }
         }
 
         override fun camera(token: Long, enabled: Boolean, front: Boolean) {

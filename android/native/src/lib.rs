@@ -10,6 +10,7 @@ mod playback;
 
 use ai_phone::{
     moss::{camera_frame, camera_state, Playback, Session},
+    phone::{Journal, Wake},
     store::SqliteStore,
     Output,
 };
@@ -17,6 +18,8 @@ use anyhow::{bail, ensure, Context, Result};
 use canary_agent_openai::{ChatCompletionsClient, ModelConfig};
 use canary_agent_runtime::{FunctionRegistry, ModelClient, UserInput};
 use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::{
     sync::{mpsc, oneshot},
@@ -36,6 +39,8 @@ struct Port {
     id: i64,
     input: mpsc::Sender<UserInput>,
     samples: u64,
+    events: mpsc::Sender<Value>,
+    replies: mpsc::Sender<(i64, Value)>,
     // Removing the port cancels even an incomplete WebSocket handshake.
     _cancel: oneshot::Sender<()>,
 }
@@ -52,25 +57,54 @@ struct Registration<'a> {
     _lease: Lease<'a>,
     input: mpsc::Receiver<UserInput>,
     cancelled: oneshot::Receiver<()>,
+    journal: Arc<Journal>,
+    events: mpsc::Receiver<Value>,
+    replies: mpsc::Receiver<(i64, Value)>,
 }
 
 impl Registry {
+    #[cfg(test)]
     fn open(&self, id: i64) -> Result<Registration<'_>> {
+        self.open_with(id, Arc::default())
+    }
+
+    fn open_with(&self, id: i64, journal: Arc<Journal>) -> Result<Registration<'_>> {
         let mut slot = self.0.lock().unwrap();
         ensure!(slot.is_none(), "session already running");
         let (tx, input) = mpsc::channel(32);
         let (cancel, cancelled) = oneshot::channel();
+        let (responses, replies) = mpsc::channel(32);
+        let (push, events) = mpsc::channel(64);
         *slot = Some(Port {
             id,
             input: tx,
             samples: 0,
+            events: push,
+            replies: responses,
             _cancel: cancel,
         });
         Ok(Registration {
             _lease: Lease { registry: self, id },
             input,
             cancelled,
+            journal,
+            events,
+            replies,
         })
+    }
+
+    fn receive(&self, id: i64, request: i64, payload: &str) -> Result<()> {
+        ensure!(payload.len() <= 65536, "oversized perception response");
+        let value: Value = serde_json::from_str(payload)?;
+        ensure!(value.is_object(), "invalid response");
+        let slot = self.0.lock().unwrap();
+        let port = slot.as_ref().filter(|p| p.id == id).context("closed")?;
+        if request == 0 {
+            port.events.try_send(value)?;
+        } else {
+            port.replies.try_send((request, value))?;
+        }
+        Ok(())
     }
 
     fn close(&self, id: i64) {
@@ -116,6 +150,7 @@ impl Drop for Lease<'_> {
 trait Device {
     fn start(&mut self, fps: i32, kbps: i32, interval_ms: i32) -> Result<()>;
     fn ready(&mut self) -> Result<()>;
+    fn perceive(&mut self, request: i64, command: &str) -> Result<()>;
     fn play(&mut self, pcm: &[u8]) -> Result<usize>;
     fn position(&mut self) -> Result<u64>;
     fn flush(&mut self) -> Result<()>;
@@ -191,17 +226,28 @@ async fn drive(
     } else {
         (0, 0, 0)
     };
-    // Session-local thread history. Do not retain conversations on the phone.
+    // The frontend store is disposable. Only the backend journal spans wakes.
     let store = Arc::new(SqliteStore::open(":memory:").await?);
     let (output, mut events) = mpsc::channel(256);
     let input = registration.input;
-    let agent = ai_phone::run(
+    let (requests, mut calls) = mpsc::channel(16);
+    let mut pending = HashMap::<i64, oneshot::Sender<Value>>::new();
+    let mut interests = tokio::task::JoinSet::new();
+    let mut sequence = 0i64;
+    let mut cleanup = time::interval(Duration::from_millis(100));
+    cleanup.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+    let agent = ai_phone::run_with_phone(
         session,
-        backend,
+        Some(backend),
         store,
         FunctionRegistry::new(),
         input,
         output,
+        Some(Wake {
+            journal: registration.journal,
+            requests,
+            events: registration.events,
+        }),
     );
     tokio::pin!(agent);
     let mut player = playback::Player::default();
@@ -219,6 +265,40 @@ async fn drive(
                 return Ok(());
             }
             result = &mut agent => return result,
+            Some(call) = calls.recv() => {
+                if call.reply.is_closed() { continue; }
+                let command = json!({"method":call.method, "args":call.args}).to_string();
+                if command.len() > 4096 || pending.len() >= 16 {
+                    let _ = call.reply.send(json!({"error":"request_limit"}));
+                    continue;
+                }
+                sequence += 1;
+                device.perceive(sequence, &command)?;
+                if let Some(end) = call.lifetime {
+                    interests.spawn(async move {
+                        let _ = end.await;
+                        sequence
+                    });
+                }
+                pending.insert(sequence, call.reply);
+            }
+            Some((id, value)) = registration.replies.recv() => {
+                if let Some(reply) = pending.remove(&id) {
+                    if reply.send(value).is_err() { device.perceive(id, "")?; }
+                }
+            }
+            Some(ended) = interests.join_next() => {
+                let id = ended?;
+                pending.remove(&id);
+                device.perceive(id, "")?;
+            }
+            _ = cleanup.tick(), if !pending.is_empty() => {
+                let cancelled: Vec<_> = pending.iter().filter(|(_, reply)| reply.is_closed()).map(|(&id,_)| id).collect();
+                for id in cancelled {
+                    pending.remove(&id);
+                    device.perceive(id, "")?;
+                }
+            }
             result = async { checkpoint.as_mut().unwrap().await }, if checkpoint.is_some() => {
                 result?;
                 checkpoint = None;

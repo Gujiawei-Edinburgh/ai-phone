@@ -48,6 +48,7 @@ object Settings {
         try {
             stream.write(data)
             target.finishWrite(stream)
+            preferences(context).resetHistory()
         } catch (e: Exception) {
             target.failWrite(stream)
             throw e
@@ -64,6 +65,7 @@ object Settings {
     fun forget(context: Context) {
         file(context).delete()
         store().deleteEntry(ALIAS)
+        preferences(context).resetHistory()
         preferences(context).edit().remove("configured").apply()
     }
 }

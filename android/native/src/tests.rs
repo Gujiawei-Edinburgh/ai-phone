@@ -46,6 +46,9 @@ impl Device for FakeDevice<'_> {
         }
         Ok(())
     }
+    fn perceive(&mut self, request: i64, _: &str) -> Result<()> {
+        self.registry.receive(1, request, r#"{"error":"offline"}"#)
+    }
     fn ready(&mut self) -> Result<()> {
         self.registry.close(1);
         Ok(())
@@ -103,4 +106,36 @@ async fn stop_before_connect_prevents_starting_media() {
     };
     drive(session, "", true, false, &mut device).await.unwrap();
     assert!(!device.completed);
+}
+
+#[tokio::test]
+async fn wake_retains_only_online_notifications_and_completed_context() {
+    use ai_phone::phone::{Journal, THREAD};
+    use canary_agent_runtime::ThreadStore;
+    let registry = Registry::default();
+    let journal = Arc::new(Journal::default());
+    let event = r#"{"kind":"POSTED","text":"observed-once"}"#;
+    let mut device = FakeDevice {
+        registry: &registry,
+        head: 0,
+        completed: false,
+    };
+    let first = registry.open_with(1, journal.clone()).unwrap();
+    drive(first, "", false, true, &mut device).await.unwrap();
+    let prior = journal.load(THREAD).await.unwrap();
+    let first_id = prior.turns[0].id.clone();
+    assert!(registry.receive(1, 0, event).is_err());
+    let second = registry.open_with(1, journal.clone()).unwrap();
+    registry.receive(1, 0, event).unwrap();
+    device.completed = false;
+    drive(second, "", false, true, &mut device).await.unwrap();
+    let retained = journal.load(THREAD).await.unwrap();
+    assert_eq!(retained.turns[0].id, first_id);
+    assert_eq!(retained.turns.len(), 2);
+    assert_eq!(
+        json!(retained).to_string().matches("observed-once").count(),
+        0
+    );
+    let _next = registry.open_with(2, journal).unwrap();
+    assert!(registry.receive(1, 0, event).is_err());
 }

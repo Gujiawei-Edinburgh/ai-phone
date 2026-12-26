@@ -60,6 +60,14 @@ class PerceptionActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(body) })
         text(R.string.perception, 28)
         text(R.string.perception_help)
+        toggle(R.string.share_perception).apply {
+            isChecked = prefs.getBoolean(SHARE, false)
+            setOnClickListener {
+                prefs.edit().putBoolean(SHARE, isChecked).apply()
+                prefs.resetHistory()
+            }
+        }
+        text(R.string.share_help)
         location = toggle(R.string.location_access).apply {
             setOnClickListener {
                 if (isChecked && !locationGranted()) {
@@ -91,6 +99,7 @@ class PerceptionActivity : Activity() {
             isChecked = prefs.getBoolean(PerceptionManager.UI_TREE, false)
             setOnClickListener {
                 prefs.edit().putBoolean(PerceptionManager.UI_TREE, isChecked).apply()
+                prefs.resetHistory()
             }
         }
         text(R.string.ui_help)
@@ -99,6 +108,7 @@ class PerceptionActivity : Activity() {
     private fun locationGranted() = checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED
 
     private fun enableLocation(enabled: Boolean) {
+        if (prefs.getBoolean(PerceptionManager.LOCATION, false) != enabled) prefs.resetHistory()
         prefs.edit().putBoolean(PerceptionManager.LOCATION, enabled).apply()
         location.isChecked = enabled
         locate.isEnabled = enabled
@@ -160,6 +170,7 @@ class PerceptionActivity : Activity() {
                 if (checked) selected.add(key) else selected.remove(key)
             }
             .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (allowed() != selected) prefs.resetHistory()
                 prefs.edit().putStringSet(PerceptionManager.NOTIFICATION_APPS, selected).apply()
                 updateApps()
             }.setNegativeButton(android.R.string.cancel, null).show()

@@ -48,7 +48,9 @@
     <string name="background_voice">在后台继续</string>
     <string name="camera_live">摄像头已开启</string>
     <string name="perception">感知与隐私</string>
-    <string name="perception_help">当前仅供本机测试，数据不会传给智能体或模型。</string>
+    <string name="perception_help">每项感知均须单独授权。本机测试数据不会上传。</string>
+    <string name="share_perception">允许实时智能体使用感知数据</string>
+    <string name="share_help">按需获取的位置、界面文字和订阅的通知可发送给后端模型。回复会发送给 MOSS 并可能通过扬声器播放。上下文在多次会话间保留在内存中，结束会话即停止订阅。更改授权后，下次会话将重置历史。</string>
     <string name="location_access">允许请求当前位置</string>
     <string name="check_location">测试当前位置</string>
     <string name="location_help">可在系统设置中选择大致位置或精确位置。不在后台持续定位。</string>

@@ -2,6 +2,7 @@
 mod backend;
 mod frontend;
 pub mod moss;
+pub mod phone;
 pub mod store;
 use canary_agent_host::{AgentHost, HostAction};
 use canary_agent_host_channel::{
@@ -77,9 +78,21 @@ pub async fn run_session(
     session: moss::Session,
     model: Option<Arc<dyn ModelClient>>,
     store: Arc<dyn ThreadStore>,
-    mut tools: FunctionRegistry,
+    tools: FunctionRegistry,
     input: mpsc::Receiver<UserInput>,
     output: mpsc::Sender<Output>,
+) -> anyhow::Result<()> {
+    run_with_phone(session, model, store, tools, input, output, None).await
+}
+
+pub async fn run_with_phone(
+    session: moss::Session,
+    model: Option<Arc<dyn ModelClient>>,
+    store: Arc<dyn ThreadStore>,
+    mut registry: FunctionRegistry,
+    input: mpsc::Receiver<UserInput>,
+    output: mpsc::Sender<Output>,
+    phone: Option<phone::Wake>,
 ) -> anyhow::Result<()> {
     anyhow::ensure!(
         session.delegation == model.is_some(),
@@ -140,13 +153,17 @@ pub async fn run_session(
             },
         };
     };
-    let reports = backend::Reports::register(results, &mut tools);
-    let role = backend::BackendAgentRole::new(
-        format!("back-{conversation}"),
-        reports.clone(),
-        model.clone(),
-        tools.specs(),
-    );
+    let reports = backend::Reports::register(results, &mut registry);
+    let mut events = None;
+    let (thread, store): (String, Arc<dyn ThreadStore>) = if let Some(wake) = phone {
+        events = Some(wake.events);
+        phone::register(&mut registry, reports.clone(), wake.requests);
+        wake.journal.begin_wake();
+        (phone::THREAD.into(), wake.journal)
+    } else {
+        (format!("back-{conversation}"), store)
+    };
+    let role = backend::BackendAgentRole::new(thread, reports.clone(), model.clone(), events);
     let agent = Agent::new(
         AgentConfig {
             agent_id: "backend".into(),
@@ -155,7 +172,7 @@ pub async fn run_session(
         },
         store,
         model,
-        tools,
+        registry,
         coordinator,
     );
     let backend =

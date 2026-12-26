@@ -1,4 +1,4 @@
-use super::{drive, Device, Registry};
+use super::{drive, Device, Journal, Registry};
 use anyhow::Result;
 use jni::{
     errors::{Error, ThrowRuntimeExAndDefault},
@@ -6,9 +6,25 @@ use jni::{
     objects::{JByteArray, JObject, JString},
     Env, EnvUnowned, JValue,
 };
+use std::sync::{Arc, Mutex};
 use tokio::runtime::Builder;
 
 static SESSIONS: Registry = Registry(std::sync::Mutex::new(None));
+
+// Only RAM survives between wakes. A new consent scope or provider resets context.
+static MEMORY: Mutex<Option<(String, Arc<Journal>)>> = Mutex::new(None);
+
+fn memory(scope: String) -> Arc<Journal> {
+    let mut slot = MEMORY.lock().unwrap();
+    if let Some((old, journal)) = slot.as_ref() {
+        if old == &scope {
+            return journal.clone();
+        }
+    }
+    let journal = Arc::new(Journal::default());
+    *slot = Some((scope, journal.clone()));
+    journal
+}
 
 // Only the worker calling run() uses this Env. Tokio's block_on polls the outer
 // future on that same attached thread. No JNI local references escape the call.
@@ -34,6 +50,19 @@ impl Device for Android<'_, '_> {
             jni_sig!(() -> void),
             &[],
         )?;
+        Ok(())
+    }
+    fn perceive(&mut self, request: i64, command: &str) -> Result<()> {
+        self.env.with_local_frame(4, |env| {
+            let text = env.new_string(command)?;
+            env.call_method(
+                &self.sink,
+                jni_str!("perceive"),
+                jni_sig!((long, java.lang.String) -> void),
+                &[request.into(), JValue::Object(&text)],
+            )?;
+            Ok::<_, Error>(())
+        })?;
         Ok(())
     }
     fn play(&mut self, pcm: &[u8]) -> Result<usize> {
@@ -70,12 +99,13 @@ pub extern "system" fn Java_dev_aiphone_NativeSession_run<'local>(
     context: JObject<'local>,
     id: i64,
     config: JString<'local>,
+    scope: JString<'local>,
     video: bool,
     offline: bool,
 ) -> bool {
     env.with_env(|env| -> Result<bool, Error> {
         rustls_platform_verifier::android::init_with_env(env, context)?;
-        let Ok(registration) = SESSIONS.open(id) else {
+        let Ok(registration) = SESSIONS.open_with(id, memory(scope.to_string())) else {
             return Ok(false);
         };
         // Covers cancellation before the worker entered JNI.
@@ -132,6 +162,20 @@ pub extern "system" fn Java_dev_aiphone_NativeSession_stop(
     env.with_env(|_| -> Result<(), Error> {
         SESSIONS.close(id);
         Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_aiphone_NativeSession_receive<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JObject<'local>,
+    id: i64,
+    request: i64,
+    payload: JString<'local>,
+) -> bool {
+    env.with_env(|_| -> Result<bool, Error> {
+        Ok(SESSIONS.receive(id, request, &payload.to_string()).is_ok())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
