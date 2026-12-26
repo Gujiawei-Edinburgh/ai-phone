@@ -24,7 +24,17 @@ class AgentManagerService : Service() {
         private const val STOP = "dev.aiphone.STOP"
         @Volatile var session = Session()
             private set
-        var listener: ((Session) -> Unit)? = null
+        // Activities and the Quick Settings tile can be visible together.
+        private val listeners = mutableSetOf<(Session) -> Unit>()
+
+        fun observe(listener: (Session) -> Unit) {
+            listeners.add(listener)
+            listener(session)
+        }
+
+        fun removeObserver(listener: (Session) -> Unit) {
+            listeners.remove(listener)
+        }
 
         // The Activity and manager share the main looper. Only surface handles
         // cross Binder, never preview pixels.
@@ -56,8 +66,8 @@ class AgentManagerService : Service() {
             }
         }
 
-        fun start(context: Context, mode: Mode) {
-            if (session.phase != Phase.IDLE) return
+        fun start(context: Context, mode: Mode): Boolean {
+            if (session.phase != Phase.IDLE) return false
             val error = when {
                 !context.canCapture(mode) -> R.string.error_permission
                 !mode.offline && !Settings.exists(context) -> R.string.error_settings
@@ -65,14 +75,15 @@ class AgentManagerService : Service() {
             }
             if (error != 0) {
                 Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                return
+                return false
             }
             val request = Intent(context, AgentManagerService::class.java).setAction(START)
                 .putExtra("video", mode.video).putExtra("offline", mode.offline)
             try {
-                context.startForegroundService(request)
+                return context.startForegroundService(request) != null
             } catch (_: RuntimeException) {
                 Toast.makeText(context, R.string.error_service, Toast.LENGTH_LONG).show()
+                return false
             }
         }
 
@@ -286,13 +297,13 @@ class AgentManagerService : Service() {
 
     private fun publish(next: Session) {
         session = next
-        listener?.invoke(next)
+        listeners.toList().forEach { it(next) }
     }
 
     private fun notification(session: Session = Companion.session): Notification {
         val action = PendingIntent.getService(this, session.id.toInt(), stopIntent(this),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+        val open = PendingIntent.getActivity(this, session.id.toInt(), InvocationActivity.resumeIntent(this, session.id),
             PendingIntent.FLAG_IMMUTABLE)
         val mode = session.mode
         val detail = getString(R.string.notice,

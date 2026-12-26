@@ -47,19 +47,42 @@ The Mac's GraalVM 17 distribution failed the Android Gradle plugin's
    Stop from the app, the notification, or a connected headset's play/pause key
    when Android routes that key to the session. Two pulses indicate a normal stop.
    Three pulses indicate a failure.
-5. To use the system assistant gesture, select **Choose default assistant** in settings and
-   opt in through Android. Start once in the app after changing offline mode.
-   Assistant invocations always start voice only. The assistant does not request
-   screen contents or screenshots. It does not listen for a wake word.
+5. After changing offline mode, start voice once in the app to confirm the
+   configuration and grant microphone access. Then try the shortcuts below.
 
-The system chooses the gesture. On the Android 12 AOSP emulator with long-press
-power assigned to the assistant, a long press toggled the session while awake.
-When asleep the emulator's first long press woke the phone. Wake it and then
-long-press again, or use the headset control. AOSP's
-[PhoneWindowManager](https://android.googlesource.com/platform/frameworks/base/+/android-12.0.0_r1/services/core/java/com/android/server/policy/PhoneWindowManager.java)
-checks `config_supportLongPressPowerWhenNonInteractive` before forwarding a
-long press that began with the display asleep. ColorOS may reserve the key
-for its own assistant. No application code changes that global setting.
+## Voice shortcuts
+
+* **Quick Settings** — expand the control panel, edit tiles and add **AI Phone**
+  (waveform icon). Tap once to open the conversation and begin voice. Tap again
+  to stop. Android may ask you to unlock before starting.
+* **System assistant** — in model settings, select **Choose default assistant**
+  and opt in through Android. On devices that route the assistant gesture to
+  the default assistant, invoke it while unlocked. A second invocation stops
+  the session. A screen-off press may only wake the display.
+
+After setup, both shortcuts open a compact voice bar over the current app.
+Opening the regular launcher icon still shows the full screen without starting
+capture. Neither shortcut requests screenshots or foreground app content.
+
+* **Compact** — tap the orb or up arrow to expand. The window leaves the rest
+  of the screen touchable and needs no draw-over-other-apps permission.
+* **Expanded** — start or stop video and switch cameras here. Tap the down
+  arrow to collapse. If video is on, the bar indicates that capture continues.
+* **Background** — tap minus to hide the bar. Switching apps or navigating to
+  a new activity can also move the bar behind the current app. The conversation
+  and any enabled camera continue, including with the display off. Tap the
+  session notification to reopen controls without starting another session.
+
+Use the red end button, notification stop action, headset control or shortcut
+to end the session. Ending a shortcut session dismisses the window.
+
+On the Android 12 AOSP emulator, long-press power assigned to the assistant
+opened AI Phone from Settings, then returned to Settings on the next long press.
+On the PGP110 running ColorOS 12.1 build PGP110_11_A.18, selecting AI Phone as
+the default assistant and setting the Android long-press behavior to assistant
+did not route physical presses to the app. The vendor power-key handler selects
+the Breeno speech service. Use the Quick Settings tile on this build. The app
+does not modify power-key settings or require OEM unlocking.
 
 ## Live providers
 
@@ -141,12 +164,12 @@ adb -s "$EMULATOR_SERIAL" install -r app/build/outputs/apk/androidTest/debug/app
 adb -s "$EMULATOR_SERIAL" shell am instrument -w dev.aiphone.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-On the Android 12 ARM64 emulator, all six instrumentation tests passed.
+On the Android 12 ARM64 emulator, all nine instrumentation tests passed.
 A separate 100-second display-off run kept the camera session and partial
 wake lock active through renewal. After waking the display, long-pressing
 power stopped the session and released both resources.
 
-The PGP110 still needs a device test for assistant routing, screen-off camera
+The PGP110 still needs a device test for tile invocation, screen-off camera
 and microphone access, speaker echo cancellation, interruption, power use,
 and authenticated sessions. The offline test verifies packet flow and session
 control. It cannot assess speech quality or visual accuracy.

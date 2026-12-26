@@ -65,6 +65,63 @@ class AgentIntegrationTest {
         android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes() }
     }
 
+    private fun tap(label: Int, screen: android.app.Activity = activity) {
+        instrumentation.runOnMainSync {
+            val controls = ArrayList<android.view.View>()
+            screen.window.decorView.findViewsWithText(controls, context.getString(label),
+                android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            assertTrue(controls.single { it.isShown }.performClick())
+        }
+    }
+
+    @Test fun compactExpandedAndBackgroundKeepOneSession() {
+        AgentManagerService.start(context, Mode(video = false, offline = true))
+        val session = awaitState(Phase.ACTIVE)
+        fun reopen(): android.app.Activity {
+            val monitor = instrumentation.addMonitor(InvocationActivity::class.java.name, null, false)
+            notifications.activeNotifications.single { it.id == 1 }.notification.contentIntent.send()
+            return checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 5000))
+        }
+        val compact = reopen()
+        tap(R.string.expand, compact)
+        tap(R.string.compact, compact)
+        tap(R.string.background_voice, compact)
+        assertTrue(compact.isFinishing || compact.isDestroyed)
+        assertEquals(session, AgentManagerService.session)
+
+        val restored = reopen()
+        assertEquals(session, AgentManagerService.session)
+        tap(R.string.stop, restored)
+        assertEquals(0, awaitState(Phase.IDLE).error)
+    }
+
+    @Test fun privateInvocationStartsVoiceAndDismissesOnStop() {
+        val prefs = preferences(context)
+        val old = prefs.all
+        try {
+            prefs.edit().putBoolean("offline", true).putBoolean("configured", true).apply()
+            val intent = Intent(context, InvocationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            assertFalse(context.packageManager.getActivityInfo(intent.component!!, 0).exported)
+            val invoked = instrumentation.startActivitySync(intent)
+            val session = awaitState(Phase.ACTIVE)
+            assertEquals(Mode(video = false, offline = true), session.mode)
+            val reopen = notifications.activeNotifications.single { it.id == 1 }.notification.contentIntent
+            AgentManagerService.stop(context)
+            awaitState(Phase.IDLE)
+            instrumentation.waitForIdleSync()
+            reopen.send()
+            SystemClock.sleep(800)
+            assertEquals(Phase.IDLE, AgentManagerService.session.phase)
+            assertTrue(invoked.isFinishing || invoked.isDestroyed)
+        } finally {
+            val edit = prefs.edit()
+            for (key in listOf("offline", "configured")) {
+                if (old.containsKey(key)) edit.putBoolean(key, old[key] as Boolean) else edit.remove(key)
+            }
+            edit.apply()
+        }
+    }
+
     @Test fun audioOnlyThenRestartAndStop() {
         repeat(2) {
             AgentManagerService.start(context, Mode(video = false, offline = true))
@@ -83,12 +140,6 @@ class AgentIntegrationTest {
     @Test fun switchCamerasWithoutRestartingVoice() {
         AgentManagerService.start(context, Mode(video = false, offline = true))
         val id = awaitState(Phase.ACTIVE).id
-        fun tap(label: Int) = instrumentation.runOnMainSync {
-            val control = ArrayList<android.view.View>()
-            activity.window.decorView.findViewsWithText(control, context.getString(label),
-                android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
-            assertTrue(control.single().performClick())
-        }
         val cameras = context.getSystemService(CameraManager::class.java)
         val busy = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         val callback = object : CameraManager.AvailabilityCallback() {

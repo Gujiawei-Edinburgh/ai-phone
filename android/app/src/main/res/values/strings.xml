@@ -9,6 +9,13 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
+    <style name="InvocationTheme" parent="PhoneTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
     <string name="idle">Ready to talk</string>
     <string name="starting">Starting…</string>
     <string name="active">Session active</string>
@@ -52,4 +59,8 @@
     <string name="front">Front camera</string>
     <string name="rear">Rear camera</string>
     <string name="sharing">Video is on. Capture continues with the screen off.</string>
+    <string name="expand">Expand conversation</string>
+    <string name="compact">Show compact controls</string>
+    <string name="background_voice">Continue in background</string>
+    <string name="camera_live">Camera on</string>
 </resources>

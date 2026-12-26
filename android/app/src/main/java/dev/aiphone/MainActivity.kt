@@ -15,14 +15,16 @@ import android.view.*
 import android.widget.*
 import android.widget.LinearLayout.LayoutParams
 
-class MainActivity : Activity() {
-    private val Int.dp get() = (this * resources.displayMetrics.density).toInt()
+open class MainActivity : Activity() {
+    protected val Int.dp get() = (this * resources.displayMetrics.density).toInt()
     private val ink = 0xff16181c.toInt()
     private val grey = 0xffeaedf2.toInt()
     private lateinit var orb: VoiceOrb
     private lateinit var stage: FrameLayout
     private lateinit var status: TextView
     private lateinit var info: TextView
+    private lateinit var collapse: ImageButton
+    protected lateinit var column: LinearLayout
     private lateinit var timer: Chronometer
     private lateinit var settings: ImageButton
     private lateinit var camera: ImageButton
@@ -33,10 +35,10 @@ class MainActivity : Activity() {
     private var requested: Mode? = null
     private var requestedId = 0L
 
-    private fun pill(color: Int) = RippleDrawable(ColorStateList.valueOf(0x33777777),
+    protected fun pill(color: Int) = RippleDrawable(ColorStateList.valueOf(0x33777777),
         GradientDrawable().apply { setColor(color); cornerRadius = 40.dp.toFloat() }, null)
 
-    private fun icon(image: Int, description: Int, click: () -> Unit) = ImageButton(this).apply {
+    protected fun icon(image: Int, description: Int, click: () -> Unit) = ImageButton(this).apply {
         setImageResource(image)
         background = pill(grey)
         contentDescription = getString(description)
@@ -45,7 +47,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val column = LinearLayout(this).apply {
+        column = LinearLayout(this).apply {
+            setBackgroundColor(0xfffafbfd.toInt())
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(16.dp, 8.dp, 16.dp, 20.dp)
@@ -67,7 +70,10 @@ class MainActivity : Activity() {
         }.apply { background = pill(Color.TRANSPARENT) }
         timer = Chronometer(this).apply { textSize = 16f; gravity = Gravity.CENTER }
         header.addView(settings, FrameLayout.LayoutParams(48.dp, 48.dp, Gravity.END))
-        header.addView(timer, FrameLayout.LayoutParams(-2, -1, Gravity.END))
+        header.addView(timer, FrameLayout.LayoutParams(-2, -1, Gravity.END).apply { marginEnd = 48.dp })
+        collapse = icon(R.drawable.ic_collapse, R.string.compact) { compact() }
+            .apply { background = pill(Color.TRANSPARENT) }
+        header.addView(collapse, FrameLayout.LayoutParams(48.dp, 48.dp, Gravity.END))
         stage = FrameLayout(this)
         column.addView(stage, LayoutParams(-1, 0, 1f).apply { setMargins(0, 12.dp, 0, 12.dp) })
         orb = VoiceOrb(this)
@@ -116,27 +122,34 @@ class MainActivity : Activity() {
         controls.addView(start, LayoutParams(-2, 64.dp).apply { marginStart = 16.dp })
     }
 
+    protected open fun compact() {
+        val session = AgentManagerService.session
+        if (session.phase == Phase.IDLE) return
+        startActivity(InvocationActivity.resumeIntent(this, session.id))
+        finish()
+    }
+
     override fun onStart() {
         super.onStart()
-        AgentManagerService.listener = ::render
-        render(AgentManagerService.session)
+        AgentManagerService.observe(::render)
     }
 
     override fun onStop() {
-        AgentManagerService.listener = null
+        AgentManagerService.removeObserver(::render)
         timer.stop()
         orb.animateSession(false)
         showPreview(false)
         super.onStop()
     }
 
-    private fun render(session: Session) {
+    protected open fun render(session: Session) {
         val idle = session.phase == Phase.IDLE
         val active = session.phase == Phase.ACTIVE
         val mode = if (idle) preferences(this).mode() else session.mode
         val video = active && mode.video
         fun View.show(visible: Boolean) { visibility = if (visible) View.VISIBLE else View.GONE }
         settings.show(idle)
+        collapse.show(!idle)
         timer.show(!idle)
         if (idle) timer.stop() else {
             timer.base = session.id / 1_000_000
@@ -168,8 +181,8 @@ class MainActivity : Activity() {
             else -> R.string.live_info
         })
         orb.show(!video)
-        orb.animateSession(active && !video)
-        showPreview(video)
+        orb.animateSession(active && !video && column.visibility == View.VISIBLE)
+        showPreview(video && column.visibility == View.VISIBLE)
     }
 
     private fun showPreview(visible: Boolean) {

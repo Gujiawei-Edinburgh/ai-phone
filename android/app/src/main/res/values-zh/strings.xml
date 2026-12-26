@@ -43,4 +43,8 @@
     <string name="front">前置摄像头</string>
     <string name="rear">后置摄像头</string>
     <string name="sharing">视频已开启，熄屏后仍将采集音视频。</string>
+    <string name="expand">展开对话</string>
+    <string name="compact">收起为悬浮条</string>
+    <string name="background_voice">在后台继续</string>
+    <string name="camera_live">摄像头已开启</string>
 </resources>

@@ -25,13 +25,10 @@ class AssistantSessions : VoiceInteractionSessionService() {
             if (showFlags and trusted != 0 &&
                 showFlags and (SHOW_SOURCE_ACTIVITY or SHOW_SOURCE_APPLICATION) == 0) {
                 val app = applicationContext
-                val mode = preferences(app).mode()
-                when {
-                    AgentManagerService.session.phase != Phase.IDLE -> AgentManagerService.stop(app)
-                    app.getSystemService(KeyguardManager::class.java).isDeviceLocked -> Unit
-                    preferences(app).getBoolean("configured", false) && app.canCapture(mode) ->
-                        AgentManagerService.start(app, mode)
-                    else -> startAssistantActivity(Intent(app, MainActivity::class.java))
+                if (AgentManagerService.session.phase != Phase.IDLE) {
+                    AgentManagerService.stop(app)
+                } else if (!app.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+                    startAssistantActivity(Intent(app, InvocationActivity::class.java))
                 }
             }
             hide()

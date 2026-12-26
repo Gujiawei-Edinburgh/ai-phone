@@ -21,6 +21,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".InvocationActivity" android:exported="false"
+            android:theme="@style/InvocationTheme"
+            android:taskAffinity="dev.aiphone.invocation" android:excludeFromRecents="true" />
+        <service android:name=".VoiceTile" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/ic_audio"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <activity android:name=".SettingsActivity" android:exported="false" />
         <service android:name=".AgentManagerService" android:exported="false"
             android:foregroundServiceType="microphone|camera" />
