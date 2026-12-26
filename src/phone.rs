@@ -40,6 +40,7 @@ pub(crate) fn register(
         ("GetCurrentLocation", "Get one location fix only for an explicitly location-dependent request. Coordinates do not identify places.", json!({}), vec![]),
         ("GetUiTree", "Read the visible structure of the specified foreground app only when the user explicitly asks to inspect it. Never guess the target or rely on this for remembered facts.", json!({"expected_package":package}), vec!["expected_package"]),
         ("RegisterInterest", "Subscribe to explicitly requested notifications for this wake. Each delivery keeps the subscription active. Use notification.posted:com.tencent.mm for WeChat (includes updates), or notification.removed:<package>. Registration only starts waiting. One interest per delegation.", json!({"interest":{"type":"string","pattern":"^notification[.](posted|removed):[a-zA-Z0-9_.]+$"}}), vec!["interest"]),
+        ("ReportProgress", "Speak one short alert about the current matching event while keeping the subscription active. For an ongoing WeChat watch use 你等的微信消息到了。 Omit private details by default.", json!({"text":{"type":"string","minLength":1,"maxLength":256}}), vec!["text"]),
         ("UnregisterInterest", "Use the owning delegation_id to stop monitoring before reporting its result. Only use a different delegation_id for an explicit user request to cancel that wait.", json!({"registration_id":{"type":"string","minLength":1}}), vec!["registration_id"]),
     ];
     for (name, description, mut properties, mut required) in specs {
@@ -60,7 +61,24 @@ pub(crate) fn register(
                 let reports = reports.clone();
                 let requests = requests.clone();
                 async move {
+                    crate::diagnostic(match name {
+                        "GetCurrentLocation" => c"location requested",
+                        "GetUiTree" => c"UI tree requested",
+                        "RegisterInterest" => c"interest requested",
+                        "ReportProgress" => c"alert requested",
+                        "UnregisterInterest" => c"unregister requested",
+                        _ => c"phone tool requested",
+                    });
                     let output = invoke(&reports, &requests, name, args).await;
+                    crate::diagnostic(match output["error"].as_str() {
+                        Some("sharing_disabled") => c"sharing disabled",
+                        Some("permission_denied") => c"permission denied",
+                        Some("locked") => c"device locked",
+                        Some(_) => c"phone tool failed",
+                        None if output["reported"] == false => c"alert rejected",
+                        None if output["stopped"] == false => c"registration not found",
+                        None => c"phone tool succeeded",
+                    });
                     Ok(FunctionExecution::Completed { output })
                 }
             },
@@ -82,6 +100,10 @@ async fn invoke(
     let Some(mut permit) = reports.permit(&id) else {
         return cancelled();
     };
+    if method == "ReportProgress" {
+        let text = args["text"].as_str().unwrap_or_default();
+        return json!({"reported": reports.progress(&id, text)});
+    }
     if method == "UnregisterInterest" {
         let key = args["registration_id"].as_str().unwrap_or_default();
         return json!({"stopped":reports.unregister(&id, key)});

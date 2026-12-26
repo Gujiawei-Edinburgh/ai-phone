@@ -18,6 +18,22 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
+// Only static markers enter logcat. Never log model or device payloads.
+fn diagnostic(_marker: &'static std::ffi::CStr) {
+    #[cfg(all(target_os = "android", debug_assertions))]
+    {
+        use std::ffi::c_char;
+        #[link(name = "log")]
+        unsafe extern "C" {
+            fn __android_log_write(priority: i32, tag: *const c_char, text: *const c_char) -> i32;
+        }
+        // SAFETY: both strings are static and NUL-terminated.
+        unsafe {
+            __android_log_write(3, c"AIPhoneAgent".as_ptr(), _marker.as_ptr());
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct TranscriptUpdate {
     turn: String,

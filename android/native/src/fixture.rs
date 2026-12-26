@@ -92,6 +92,16 @@ async fn peer(io: tokio::io::DuplexStream, video: bool, ready: oneshot::Sender<(
                         ws.send(event("session_attached", json!({"delegation":"client"})))
                             .await?;
                     }
+                    "session.update" => {
+                        ensure!(
+                            v["session"]["instructions"]
+                                .as_str()
+                                .is_some_and(|s| s.contains("委派")),
+                            "missing phone instructions"
+                        );
+                        ws.send(event("session.updated", json!({"error":""})))
+                            .await?;
+                    }
                     "media.configure" => {
                         ws.send(event(
                             "media.configured",

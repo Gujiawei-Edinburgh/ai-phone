@@ -1,6 +1,6 @@
 //! MOSS-Live 1.1 WebSocket protocol. Each session belongs to one frontend host.
 use crate::{
-    frontend::{MossControlCommand, MossControlEvent, MossOutput},
+    frontend::{MossControlCommand, MossControlEvent, MossOutput, PHONE_INSTRUCTIONS},
     Failures, TranscriptUpdate,
 };
 use anyhow::{ensure, Context};
@@ -61,7 +61,7 @@ pub struct Session {
 
 impl Session {
     pub async fn connect(key: &str, camera: bool) -> anyhow::Result<Self> {
-        Self::open(key, camera.then_some(true), true, None).await
+        Self::open(key, camera.then_some(true), true, None, None).await
     }
 
     /// Use a real player clock. Keep the handle until the session ends.
@@ -72,7 +72,7 @@ impl Session {
     ) -> anyhow::Result<(Self, Playback)> {
         let (tx, rx) = mpsc::channel(128);
         Ok((
-            Self::open(key, camera.then_some(true), delegation, Some(rx)).await?,
+            Self::open(key, camera.then_some(true), delegation, Some(rx), None).await?,
             Playback(tx),
         ))
     }
@@ -80,7 +80,7 @@ impl Session {
     pub async fn interactive(key: &str, camera: bool) -> anyhow::Result<(Self, Playback)> {
         let (tx, rx) = mpsc::channel(128);
         Ok((
-            Self::open(key, Some(camera), true, Some(rx)).await?,
+            Self::open(key, Some(camera), true, Some(rx), Some(PHONE_INSTRUCTIONS)).await?,
             Playback(tx),
         ))
     }
@@ -90,6 +90,7 @@ impl Session {
         camera: Option<bool>,
         delegation: bool,
         receipts: Option<mpsc::Receiver<Value>>,
+        instructions: Option<&str>,
     ) -> anyhow::Result<Self> {
         let mut request =
             "wss://api.mosi.cn/v1/realtime?model=moss-live-1.1".into_client_request()?;
@@ -107,7 +108,7 @@ impl Session {
             let tls = TlsConnector::from(Arc::new(ClientConfig::with_platform_verifier()?));
             async_tungstenite::tokio::connect_async_with_tls_connector(request, Some(tls)).await?
         };
-        Self::attach(ws, camera, delegation, receipts).await
+        Self::attach(ws, camera, delegation, receipts, instructions).await
     }
     /// Run the live protocol over a caller-provided, already connected transport.
     /// Used for offline Android integration tests with an in-memory WebSocket.
@@ -121,7 +122,7 @@ impl Session {
     {
         let (tx, rx) = mpsc::channel(128);
         Ok((
-            Self::attach(ws, Some(camera), true, Some(rx)).await?,
+            Self::attach(ws, Some(camera), true, Some(rx), Some(PHONE_INSTRUCTIONS)).await?,
             Playback(tx),
         ))
     }
@@ -130,6 +131,7 @@ impl Session {
         camera: Option<bool>,
         delegation: bool,
         receipts: Option<mpsc::Receiver<Value>>,
+        instructions: Option<&str>,
     ) -> anyhow::Result<Self>
     where
         S: Stream<Item = Result<Message, Error>>
@@ -157,6 +159,13 @@ impl Session {
             .await?;
         let ack = session.expect("session_attached").await?;
         ensure!(ack["delegation"] == mode, "Unexpected MOSS delegation mode");
+        if let Some(instructions) = instructions {
+            session
+                .send(json!({"action":"session.update","session":{"instructions":instructions}}))
+                .await?;
+            session.expect("session.updated").await?;
+            crate::diagnostic(c"phone instructions accepted");
+        }
         session
             .send(json!({"action":"media.mode","binary_protocol":"tagged-v1"}))
             .await?;
@@ -248,6 +257,14 @@ impl Decoder {
                 .map(str::to_owned)
         };
         let action = v["action"].as_str().context("missing MOSS action")?;
+        match action {
+            "input.transcript.done" => crate::diagnostic(c"speech finalized"),
+            "session.delegation.created" => crate::diagnostic(c"delegation received"),
+            "session.delegation.cancelled" => crate::diagnostic(c"delegation cancelled"),
+            "session.commentary.appended" => crate::diagnostic(c"commentary acknowledged"),
+            "output.transcript.done" => crate::diagnostic(c"assistant replied"),
+            _ => {}
+        }
         let finalized = action != "input.transcript.updated";
         let event = match action {
             "input.transcript.updated" | "input.transcript.done" | "input.transcript.revised" => {
@@ -412,9 +429,11 @@ async fn pump(
                     Message::Text(receipt.to_string().into())
                 },
                 Some(command) = rx.recv() => {
+                    let completed = command.status == "completed";
                     for packet in commentary(command) {
                         output.send(packet).await?;
                     }
+                    if completed {crate::diagnostic(c"backend result sent");} else {crate::diagnostic(c"backend status sent");}
                     continue;
                 },
                 cmd = io.commands.recv() => match cmd {

@@ -63,13 +63,26 @@ async fn exercise() {
     let (a, b) = tokio::io::duplex(8192);
     let client = WebSocketStream::from_raw_socket(TokioAdapter::new(a), Role::Client, None).await;
     let mut ws = WebSocketStream::from_raw_socket(TokioAdapter::new(b), Role::Server, None).await;
-    let attach = tokio::spawn(Session::attach(client, Some(false), true, None));
+    let attach = tokio::spawn(Session::attach(
+        client,
+        Some(false),
+        true,
+        None,
+        Some(PHONE_INSTRUCTIONS),
+    ));
     assert_eq!(read(&mut ws).await["delegation"]["type"], "client");
     ws.send(msg(
         json!({"action":"session_attached","data":{"delegation":"client"}}),
     ))
     .await
     .unwrap();
+    assert_eq!(
+        read(&mut ws).await,
+        json!({"action":"session.update","session":{"instructions":PHONE_INSTRUCTIONS}})
+    );
+    ws.send(msg(json!({"action":"session.updated","data":{"error":""}})))
+        .await
+        .unwrap();
     assert_eq!(read(&mut ws).await["action"], "media.mode");
     assert_eq!(read(&mut ws).await["action"], "media.configure");
     ws.send(msg(json!({"action":"media.configured","data":{"playback":"server","video":{"stream":{"codec":"h264"}}}}))).await.unwrap();
@@ -229,7 +242,7 @@ async fn standalone_live_playback() {
         let mut ws=WebSocketStream::from_raw_socket(TokioAdapter::new(b),Role::Server,None).await;
         let (tx,rx)=mpsc::channel(16);
         let ack=Playback(tx);
-        let attaching=tokio::spawn(Session::attach(client,None,false,Some(rx)));
+        let attaching=tokio::spawn(Session::attach(client,None,false,Some(rx),None));
         assert_eq!(read(&mut ws).await["delegation"]["type"],"none");
         ws.send(msg(json!({"action":"session_attached","data":{"delegation":"none"}}))).await.unwrap();
         assert_eq!(read(&mut ws).await["binary_protocol"],"tagged-v1");
@@ -264,4 +277,31 @@ async fn standalone_live_playback() {
         drop(audio);
         running.await.unwrap().unwrap();
     }).await.unwrap()
+}
+
+#[test]
+fn recurring_alerts_use_nonterminal_moss_commentary() {
+    use canary_agent_host::AgentRole;
+    use canary_agent_host_channel::{AgentHostMessage, DelegationProgress};
+    let (commands, mut rx) = mpsc::channel(2);
+    let mut frontend = crate::frontend::FrontendAgentRole(commands);
+    for text in ["新微信消息到了", "又收到一条微信消息"] {
+        frontend
+            .handle_message(AgentHostMessage::new(
+                "session",
+                DelegationProgress {
+                    delegation_id: "watch".into(),
+                    text: text.into(),
+                },
+            ))
+            .unwrap();
+        let mut packets = commentary(rx.try_recv().unwrap());
+        let packet = packets.next().unwrap();
+        let value: Value = serde_json::from_str(packet.to_text().unwrap()).unwrap();
+        assert_eq!(
+            value,
+            json!({"action":"session.commentary.append","status":"in_progress","delegation_id":"watch","content":text})
+        );
+        assert!(packets.next().is_none());
+    }
 }

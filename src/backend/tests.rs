@@ -41,7 +41,21 @@ impl ModelClient for Model {
                     assert!(!context.contains("stale-event"));
                     "keep waiting"
                 }
-                4 => {
+                4 | 6 => {
+                    let count = self.0.load(Ordering::SeqCst);
+                    return Ok(ModelResponse::FunctionCalls {
+                        calls: vec![ModelFunctionCall {
+                            name: "ReportProgress".into(),
+                            call_id: format!("progress-{count}"),
+                            arguments: json!({"delegation_id":"watch","text":"新微信消息到了"}),
+                        }],
+                    });
+                }
+                5 | 7 => {
+                    assert_eq!(json!(request.messages.last())["content"]["reported"], true);
+                    "still waiting"
+                }
+                8 => {
                     let context = json!(request.messages).to_string();
                     assert!(context.contains("incoming-message"));
                     assert!(!context.contains("stale-event"));
@@ -60,7 +74,7 @@ impl ModelClient for Model {
                         }],
                     });
                 }
-                5 => {
+                9 => {
                     assert_eq!(json!(request.messages.last())["content"]["stopped"], true);
                     "message arrived"
                 }
@@ -102,6 +116,7 @@ async fn interest_survives_steering_and_delivery_until_model_unregisters() {
             Arc::new(LocalSessionCoordinator::default()),
         );
         let (idle, mut waits) = mpsc::unbounded_channel();
+        let alerts = reports.clone();
         let host = AgentHost::new(agent, role, back).with_observer(move |_, event| {
             let waiting = matches!(
                 event,
@@ -136,6 +151,7 @@ async fn interest_survives_steering_and_delivery_until_model_unregisters() {
             Some(Body::DelegationAccepted(_))
         ));
         assert!(results.try_recv().is_err());
+        assert!(!alerts.progress("watch", "too early"));
         front.send(delegate("other")).await.unwrap();
         waits.recv().await.unwrap();
         assert!(matches!(
@@ -165,6 +181,23 @@ async fn interest_survives_steering_and_delivery_until_model_unregisters() {
             call.lifetime.as_mut().unwrap().try_recv(),
             Err(oneshot::error::TryRecvError::Empty)
         ));
+        for message in ["first alert", "second alert"] {
+            push.send(json!({"registration_ids":[key],"kind":"POSTED","text":message}))
+                .await
+                .unwrap();
+            waits.recv().await.unwrap();
+            let Some(Body::DelegationProgress(progress)) = results.try_recv().unwrap().body else {
+                panic!("expected a nonterminal alert")
+            };
+            assert_eq!(progress.delegation_id, "watch");
+            assert_eq!(progress.text, "新微信消息到了");
+            assert!(!alerts.progress("watch", "duplicate"));
+            assert!(results.try_recv().is_err());
+            assert!(matches!(
+                call.lifetime.as_mut().unwrap().try_recv(),
+                Err(oneshot::error::TryRecvError::Empty)
+            ));
+        }
         push.send(json!({"registration_ids":[key],"kind":"POSTED","text":"incoming-message"}))
             .await
             .unwrap();

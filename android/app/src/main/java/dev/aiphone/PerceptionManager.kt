@@ -75,9 +75,19 @@ class PerceptionManager internal constructor(private val app: Application) {
 
     internal fun notification(type: NoticeType, source: String, read: () -> Notice?) {
         checkMainThread()
-        if (source == app.packageName || app.locked()) return
+        if (source == app.packageName) return
         val allowed = prefs.getStringSet(NOTIFICATION_APPS, emptySet()).orEmpty()
-        if (source in allowed) events.dispatch(type, source, read)
+        if (source !in allowed) return
+        events.dispatch(type, source) {
+            if (app.locked()) {
+                if (BuildConfig.DEBUG) android.util.Log.d("AIPhoneAgent", "notification blocked while locked")
+                return@dispatch null
+            }
+            val notice = read()
+            if (BuildConfig.DEBUG) android.util.Log.d("AIPhoneAgent",
+                if (notice == null) "notification filtered" else "notification dispatched")
+            notice
+        }
     }
 }
 

@@ -29,6 +29,7 @@ Every phone tool also requires the current delegation ID in `delegation_id`.
 | `GetUiTree` | `expected_package` | `package, captured_at, roots, truncated` | Only for an explicit request to inspect the current app. Check the returned package locally and discard mismatches before model delivery. No screenshots, taps or scrolling. |
 | `RegisterInterest` | `interest` | `registration_id, waiting` | Receive matching events during this wake until explicitly unregistered. Use `notification.posted:com.tencent.mm` for WeChat posts and updates, or `notification.removed:<package>` for removals. |
 | `UnregisterInterest` | `registration_id` | `stopped` | The owner stops monitoring before reporting its result. A separate user stop request cancels the original delegation. |
+| `ReportProgress` | `delegation_id, text` | `reported` | Send a short spoken update for a relevant event and keep monitoring. At most one update per admitted event per delegation. |
 | `ReportIntermediateResult` (existing) | `delegation_id, result` | Existing completion acknowledgement | Finish one objective while the execution continues with others. This is terminal for that ID, not a progress update. |
 
 **Tool ownership.** Both interest tools are available only in the backend agent's registry. Android's `subscribe`, `replace` and `close` remain implementation details of the perception adapter. The backend agent can update or remove one watch without disrupting another. No tool changes Android permissions.
