@@ -27,10 +27,29 @@ dependencies = [
  "nokhwa",
  "openh264",
  "rubato",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sonora",
  "sqlx",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
+name = "ai-phone-android"
+version = "0.1.0"
+dependencies = [
+ "ai-phone",
+ "anyhow",
+ "async-tungstenite",
+ "canary-agent-openai",
+ "canary-agent-runtime",
+ "futures-util",
+ "jni 0.22.4",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 

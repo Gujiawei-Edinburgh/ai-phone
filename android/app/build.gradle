@@ -1,0 +1,69 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// reqwest uses Rustls' Android trust manager. Its matching AAR ships in Cargo.
+def metadata = providers.exec {
+    workingDir rootDir.parentFile
+    commandLine 'cargo', 'metadata', '--locked', '--format-version', '1',
+            '--filter-platform', 'aarch64-linux-android'
+}.standardOutput.asText.get()
+def verifier = new JsonSlurper().parseText(metadata).packages.find {
+    it.name == 'rustls-platform-verifier-android'
+}
+repositories {
+    google()
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = new File(file(verifier.manifest_path).parentFile, 'maven') } }
+        filter { includeGroup 'rustls' }
+    }
+}
+
+android {
+    namespace 'dev.aiphone'
+    compileSdk 34
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId 'dev.aiphone'
+        minSdk 31
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+        ndk { abiFilters 'arm64-v8a' }
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildFeatures {
+        aidl true
+        buildConfig true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+['debug', 'release'].each { variant ->
+    def output = layout.buildDirectory.dir("generated/jniLibs/${variant}")
+    def compile = tasks.register("cargo${variant.capitalize()}", Exec) {
+        environment 'ANDROID_NDK_ROOT', new File(android.sdkDirectory, "ndk/${android.ndkVersion}")
+        commandLine rootProject.file('build-native.sh'), variant, output.get().asFile
+        // Let Cargo track the local Canary checkout and all transitive inputs.
+        outputs.dir(output)
+        outputs.upToDateWhen { false }
+    }
+    android.sourceSets[variant].jniLibs.srcDir(output)
+    tasks.configureEach { if (name == "pre${variant.capitalize()}Build") dependsOn compile }
+}
+
+dependencies {
+    implementation "rustls:rustls-platform-verifier:${verifier.version}"
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

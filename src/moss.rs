@@ -4,10 +4,7 @@ use crate::{
     Failures, TranscriptUpdate,
 };
 use anyhow::{ensure, Context};
-use async_tungstenite::{
-    tokio::connect_async,
-    tungstenite::{client::IntoClientRequest, Error, Message},
-};
+use async_tungstenite::tungstenite::{client::IntoClientRequest, Error, Message};
 use canary_agent_runtime::{
     model::ModelInput, AgentError, DriverFuture, ModelCapabilities, ModelCommand, ModelDescriptor,
     ModelDriver, ModelEvent, ModelIo, ModelOutput,
@@ -91,8 +88,33 @@ impl Session {
             async_tungstenite::tungstenite::http::HeaderValue::from_str(&format!("Bearer {key}"))?;
         auth.set_sensitive(true);
         request.headers_mut().insert("Authorization", auth);
-        let (ws, _) = connect_async(request).await?;
+        #[cfg(not(target_os = "android"))]
+        let (ws, _) = async_tungstenite::tokio::connect_async(request).await?;
+        // Android exposes its trust manager through the JVM, not a Unix CA bundle.
+        #[cfg(target_os = "android")]
+        let (ws, _) = {
+            use rustls_platform_verifier::ConfigVerifierExt;
+            use tokio_rustls::{rustls::ClientConfig, TlsConnector};
+            let tls = TlsConnector::from(Arc::new(ClientConfig::with_platform_verifier()?));
+            async_tungstenite::tokio::connect_async_with_tls_connector(request, Some(tls)).await?
+        };
         Self::attach(ws, camera, delegation, receipts).await
+    }
+    /// Run the live protocol over a caller-provided, already connected transport.
+    /// Used for offline Android integration tests with an in-memory WebSocket.
+    pub async fn live_on<S>(ws: S, camera: bool) -> anyhow::Result<(Self, Playback)>
+    where
+        S: Stream<Item = Result<Message, Error>>
+            + Sink<Message, Error = Error>
+            + Unpin
+            + Send
+            + 'static,
+    {
+        let (tx, rx) = mpsc::channel(128);
+        Ok((
+            Self::attach(ws, camera, true, Some(rx)).await?,
+            Playback(tx),
+        ))
     }
     async fn attach<S>(
         ws: S,

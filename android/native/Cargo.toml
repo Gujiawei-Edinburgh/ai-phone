@@ -1,0 +1,30 @@
+[package]
+name = "ai-phone-android"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+offline-test = ["dep:async-tungstenite", "dep:futures-util"]
+
+[dependencies]
+ai-phone = { path = "../.." }
+canary-agent-runtime.workspace = true
+canary-agent-openai.workspace = true
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+async-tungstenite = { version = "0.34", optional = true }
+futures-util = { version = "0.3", optional = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"
+rustls-platform-verifier.workspace = true
+
+[dev-dependencies]
+async-tungstenite = "0.34"
+futures-util = "0.3"

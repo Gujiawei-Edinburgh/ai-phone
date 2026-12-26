@@ -1,0 +1,49 @@
+<resources>
+    <string name="app_name">AI Phone</string>
+    <style name="PhoneTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#006454</item>
+        <item name="android:windowBackground">#F5F8F6</item>
+        <item name="android:statusBarColor">#F5F8F6</item>
+        <item name="android:navigationBarColor">#F5F8F6</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <string name="idle">Ready to start</string>
+    <string name="starting">Starting…</string>
+    <string name="active">Session active</string>
+    <string name="stopping">Stopping…</string>
+    <string name="start">Start session</string>
+    <string name="stop">Stop session</string>
+    <string name="error_runtime">Session ended. Check your connection and model settings.</string>
+    <string name="error_test">Offline test failed. Stop other recording apps and try again.</string>
+    <string name="error_capture">Session ended. Check the microphone, speaker and camera.</string>
+    <string name="error_permission">Allow access to the selected devices before starting.</string>
+    <string name="error_settings">Add both API keys and a backend model in Model settings.</string>
+    <string name="error_service">Session ended. The agent service is unavailable.</string>
+    <string name="error_focus">Session ended because another app needs audio.</string>
+    <string name="error_timeout">The agent did not respond in time. Session stopped.</string>
+    <string name="video">Use rear camera</string>
+    <string name="offline">Offline device test</string>
+    <string name="test_info">Test the devices and both agents locally. No media leaves the phone. The session continues with the screen off.</string>
+    <string name="live_info">MOSS receives live audio and any enabled video. Your backend receives transcripts and delegated tasks. Capture continues with the screen off.</string>
+    <string name="assistant">Choose default assistant</string>
+    <string name="assistant_info">After the first start, use the system assistant gesture to start or stop. To stop with the screen off, press the headset play/pause button.</string>
+    <string name="settings">Model settings</string>
+    <string name="moss">MOSS API key</string>
+    <string name="backend">Backend API key</string>
+    <string name="model">Backend model</string>
+    <string name="url">Backend HTTPS base URL</string>
+    <string name="effort">Reasoning effort</string>
+    <string name="save">Save on this phone</string>
+    <string name="forget">Forget credentials</string>
+    <string name="settings_info">Keys are encrypted using Android Keystore. To replace the configuration, enter both keys.</string>
+    <string name="settings_error">Enter both keys, a model name and a valid HTTPS URL.</string>
+    <string name="save_error">Unable to save settings on this device.</string>
+    <string name="channel">Agent session</string>
+    <string name="mic">Microphone</string>
+    <string name="av">Microphone and camera</string>
+    <string name="local">Offline test</string>
+    <string name="live">Live</string>
+    <string name="notice">%1$s · %2$s</string>
+</resources>

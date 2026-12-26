@@ -1,0 +1,8 @@
+<!-- API 31 requires a non-null recognitionService attribute, but selects
+     system dictation separately. This app does not replace dictation. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="dev.aiphone.AssistantSessions"
+    android:recognitionService=""
+    android:supportsAssist="true"
+    android:supportsLocalInteraction="false"
+    android:supportsLaunchVoiceAssistFromKeyguard="false" />

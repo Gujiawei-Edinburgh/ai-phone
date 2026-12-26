@@ -1,8 +1,12 @@
 # AI Phone
 
-Run a MOSS-Live audiovisual session on a Mac with one API key. Add the
-Canary backend to test delegation and speculative inference. Both modes use
-the same Rust WebSocket adapter and frontend host.
+The [Android prototype](android/README.md) runs both Canary hosts in a
+dedicated process. A foreground service manages the session over Binder.
+Start with the offline device test on an ARM64 Android 12+ phone.
+
+The Mac example can run MOSS-Live with one API key or include the Canary
+backend for delegation and speculative inference. Both platforms use the
+same Rust WebSocket adapter and frontend host.
 
 ## Run locally
 
@@ -11,8 +15,8 @@ The path dependencies were tested with Canary commit `8cfa407`. Use a recent
 stable Rust toolchain and a working C compiler for SQLite and TLS.
 
 ```sh
-cargo test --locked --all-targets
-cargo clippy --locked --all-targets -- -D warnings
+cargo test --workspace --locked --all-targets
+cargo clippy --workspace --locked --all-targets -- -D warnings
 ```
 
 The tests use an in-memory WebSocket peer, a controlled backend model, the
