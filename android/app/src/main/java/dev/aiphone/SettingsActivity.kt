@@ -73,6 +73,9 @@ class SettingsActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(body) })
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         label(R.string.settings, 30, 0)
+        action(R.string.perception) {
+            startActivity(Intent(this, PerceptionActivity::class.java))
+        }
         if (BuildConfig.DEBUG) {
             body.addView(Switch(this).apply {
                 setText(R.string.offline)

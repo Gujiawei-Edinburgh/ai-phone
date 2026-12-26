@@ -47,4 +47,21 @@
     <string name="compact">收起为悬浮条</string>
     <string name="background_voice">在后台继续</string>
     <string name="camera_live">摄像头已开启</string>
+    <string name="perception">感知与隐私</string>
+    <string name="perception_help">当前仅供本机测试，数据不会传给智能体或模型。</string>
+    <string name="location_access">允许请求当前位置</string>
+    <string name="check_location">测试当前位置</string>
+    <string name="location_help">可在系统设置中选择大致位置或精确位置。不在后台持续定位。</string>
+    <string name="locating">正在定位…</string>
+    <string name="fix_accuracy">定位成功 · 精度约 %1$d 米</string>
+    <string name="location_unavailable">定位失败，请检查系统定位服务和权限后重试。</string>
+    <string name="notice_access">通知使用权</string>
+    <string name="notice_help">系统授权范围较广。仅在解锁时处理所选应用的通知。本页只统计新增和更新的通知，不保存消息。</string>
+    <string name="access_on">系统已授权</string>
+    <string name="access_off">系统未授权</string>
+    <string name="notification_settings">管理系统通知使用权</string>
+    <string name="choose_apps">选择允许的应用（%1$d）</string>
+    <string name="notice_count">本次页面打开期间收到 %1$d 条通知或更新</string>
+    <string name="ui_access">允许请求界面结构</string>
+    <string name="ui_help">允许默认助手按需读取当前应用的可见文字和控件。应用可能拒绝提供数据。不会截屏。</string>
 </resources>

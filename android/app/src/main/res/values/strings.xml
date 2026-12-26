@@ -63,4 +63,21 @@
     <string name="compact">Show compact controls</string>
     <string name="background_voice">Continue in background</string>
     <string name="camera_live">Camera on</string>
+    <string name="perception">Perception and privacy</string>
+    <string name="perception_help">Local checks only. These sources are not connected to the agent or sent to a model.</string>
+    <string name="location_access">Allow location requests</string>
+    <string name="check_location">Check current location</string>
+    <string name="location_help">Choose approximate or precise access in Android. No background tracking.</string>
+    <string name="locating">Getting a location fix…</string>
+    <string name="fix_accuracy">Location received · accuracy about %1$d m</string>
+    <string name="location_unavailable">No fix. Check location services and permissions, then try again.</string>
+    <string name="notice_access">Notification access</string>
+    <string name="notice_help">Android grants broad access. Only selected apps are processed while unlocked. This page counts new posts and updates without saving messages.</string>
+    <string name="access_on">Android access granted</string>
+    <string name="access_off">Android access off</string>
+    <string name="notification_settings">Manage notification access</string>
+    <string name="choose_apps">Choose allowed apps (%1$d)</string>
+    <string name="notice_count">Posts and updates this visit · %1$d</string>
+    <string name="ui_access">Allow UI tree requests</string>
+    <string name="ui_help">Allow one-time reads of visible app text and controls through the default assistant. Apps may withhold data. Screenshots stay off.</string>
 </resources>

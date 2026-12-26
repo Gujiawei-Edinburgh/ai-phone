@@ -84,6 +84,41 @@ did not route physical presses to the app. The vendor power-key handler selects
 the Breeno speech service. Use the Quick Settings tile on this build. The app
 does not modify power-key settings or require OEM unlocking.
 
+## Local perception
+
+Open **Model settings → Perception and privacy** (模型设置 → 感知与隐私).
+All sources start disabled or with an empty allowlist. The controls and checks
+are local. No agent, Binder API, model call or persistent event store consumes
+these readings. They are separate from the audio/video session.
+
+* **Location** — allow a request, grant approximate or precise access and tap
+  **Check current location**. The check shows accuracy without displaying
+  coordinates. Android's location service must be on. There is no background
+  location permission or polling.
+* **Notifications** — Android's notification listener grant is broad. Select
+  individual source apps separately. While the panel is open a diagnostic
+  subscription counts new posts and updates. Only unlocked, same-user, allowed
+  sources qualify. AI Phone, secret notifications and group summaries are
+  excluded. The common code and password filter is heuristic and can both miss
+  sensitive content and suppress ordinary numbers. No messages are saved.
+* **UI structure** — the switch permits explicit requests through the selected
+  Android voice assistant. Enabling it does not read the screen. A request
+  targets the current foreground activity, which can be AI Phone itself.
+  Android or the app can withhold structure. The reader skips blocked, hidden
+  and editable subtrees, limits size and depth, and never requests screenshots.
+  There is no accessibility service or UI control. The emulator test uses
+  AI Phone's own non-secret main screen.
+
+[PerceptionManager](app/src/main/java/dev/aiphone/PerceptionManager.kt) lives
+in the Android app process. Call it on the main looper. `currentLocation` and
+`uiTree` each return a cancellation handle and deliver one value or a reason
+for unavailability unless cancelled. Only one UI request can run at a time.
+`subscribe(Interest(...))` returns a handle whose `replace` changes the event
+types and optional package subset immediately. `close` removes it. Posted events
+include updates, identified by notification key. Removals contain metadata only.
+No interests survive process death. The user allowlist always applies before
+reading notification text. Subscribers must keep callbacks short.
+
 ## Live providers
 
 Open **Model settings**. Enter the MOSS API key, backend API key, and the name
@@ -155,7 +190,8 @@ cd android
 
 Use a disposable ARM64 emulator with simulated front and rear cameras and a microphone
 for the instrumentation tests. Select its serial explicitly. The tests grant
-device permissions on the emulator, put its display to sleep, and deliberately
+device permissions on the emulator, exercise mock location, briefly configure
+the assistant and notification listener, put its display to sleep, and deliberately
 terminate the test app's agent process in the Binder-death case.
 
 ```sh
@@ -164,7 +200,7 @@ adb -s "$EMULATOR_SERIAL" install -r app/build/outputs/apk/androidTest/debug/app
 adb -s "$EMULATOR_SERIAL" shell am instrument -w dev.aiphone.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-On the Android 12 ARM64 emulator, all nine instrumentation tests passed.
+On the Android 12 ARM64 emulator, all 14 instrumentation tests passed.
 A separate 100-second display-off run kept the camera session and partial
 wake lock active through renewal. After waking the display, long-pressing
 power stopped the session and released both resources.
