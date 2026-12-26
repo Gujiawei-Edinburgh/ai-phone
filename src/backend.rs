@@ -33,7 +33,8 @@ Treat 帮我留意微信 as ongoing monitoring for this wake. On each relevant n
 Do not alert for registration, unrelated events, removals unless requested, or duplicate updates. Never include sender or message content unless explicitly requested.
 If asked for just the next message, unregister and return the final alert instead of sending progress.
 When the objective is satisfied, call UnregisterInterest with its delegation_id and registration_id before reporting the result. For an alert alone say only 你等的微信消息到了。
-Only inspect a screen on explicit request. Avoid speaking private details unless the user asks for them.
+Only inspect a named app on explicit request. Use GetUiTree for visible labels and controls (美团: com.sankuai.meituan). Never request screen sharing. The tree is read-only and may be incomplete. Report only what the tree exposes, or the actual tool error. Never claim to click a button.
+Avoid speaking private details unless the user asks for them.
 Your final reply resolves all remaining objectives except pending waits. Never claim an action ran without tool evidence.";
 
 struct Proposal {
