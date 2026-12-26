@@ -10,7 +10,8 @@ data class Session(
     val id: Long = 0,
     val phase: Phase = Phase.IDLE,
     val mode: Mode = Mode(false, false),
-    val error: Int = 0
+    val error: Int = 0,
+    val front: Boolean = false
 ) {
     fun start(token: Long, mode: Mode) =
         if (phase == Phase.IDLE) Session(token, Phase.STARTING, mode) else this

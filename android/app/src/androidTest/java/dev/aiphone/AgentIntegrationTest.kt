@@ -5,7 +5,10 @@ import android.Manifest.permission.RECORD_AUDIO
 import android.app.NotificationManager
 import android.app.ActivityManager
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.media.AudioDeviceInfo
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
@@ -70,8 +73,66 @@ class AgentIntegrationTest {
             AgentManagerService.start(context, Mode(video = true, offline = true))
             SystemClock.sleep(200)
             assertEquals(current, AgentManagerService.session)
+            assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                context.getSystemService(AudioManager::class.java).communicationDevice?.type)
             AgentManagerService.stop(context)
             assertEquals(0, awaitState(Phase.IDLE).error)
+        }
+    }
+
+    @Test fun switchCamerasWithoutRestartingVoice() {
+        AgentManagerService.start(context, Mode(video = false, offline = true))
+        val id = awaitState(Phase.ACTIVE).id
+        fun tap(label: Int) = instrumentation.runOnMainSync {
+            val control = ArrayList<android.view.View>()
+            activity.window.decorView.findViewsWithText(control, context.getString(label),
+                android.view.View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            assertTrue(control.single().performClick())
+        }
+        val cameras = context.getSystemService(CameraManager::class.java)
+        val busy = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val callback = object : CameraManager.AvailabilityCallback() {
+            override fun onCameraUnavailable(cameraId: String) { busy.add(cameraId) }
+            override fun onCameraAvailable(cameraId: String) { busy.remove(cameraId) }
+        }
+        fun awaitFrames(front: Boolean) {
+            val facing = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
+            val lens = cameras.cameraIdList.first {
+                cameras.getCameraCharacteristics(it)[CameraCharacteristics.LENS_FACING] == facing
+            }
+            var previous = 0L
+            val deadline = SystemClock.elapsedRealtime() + 8000
+            while (SystemClock.elapsedRealtime() < deadline) {
+                val state = AgentManagerService.session
+                assertEquals(id, state.id)
+                assertEquals(front, state.front)
+                assertTrue(state.mode.video)
+                var timestamp = 0L
+                instrumentation.runOnMainSync {
+                    val view = activity.window.decorView.findViewWithTag<android.view.TextureView>("preview")
+                    timestamp = view?.surfaceTexture?.timestamp ?: 0L
+                }
+                if (lens in busy && previous > 0 && timestamp > previous) return
+                previous = if (lens in busy) timestamp else 0L
+                SystemClock.sleep(120)
+            }
+            fail("No moving preview for front=$front")
+        }
+        cameras.registerAvailabilityCallback(context.mainExecutor, callback)
+        try {
+            tap(R.string.video)
+            awaitFrames(false)
+            tap(R.string.flip_front)
+            awaitFrames(true)
+            tap(R.string.flip_back)
+            awaitFrames(false)
+            tap(R.string.video_off)
+            SystemClock.sleep(600)
+            assertFalse(AgentManagerService.session.mode.video)
+            assertEquals(id, awaitState(Phase.ACTIVE).id)
+            assertTrue(busy.isEmpty())
+        } finally {
+            cameras.unregisterAvailabilityCallback(callback)
         }
     }
 

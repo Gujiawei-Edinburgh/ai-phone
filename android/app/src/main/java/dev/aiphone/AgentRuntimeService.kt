@@ -39,6 +39,22 @@ class AgentRuntimeService : Service() {
             }
         }
 
+        override fun camera(token: Long, enabled: Boolean, front: Boolean) {
+            if (Binder.getCallingUid() != Process.myUid()) return
+            main.post { current?.takeIf { it.id == token }?.camera(enabled, front) }
+        }
+
+        override fun preview(token: Long, surface: android.view.Surface?) {
+            if (Binder.getCallingUid() != Process.myUid()) {
+                surface?.release()
+                return
+            }
+            main.post {
+                val session = current
+                if (session?.id == token) session.preview(surface) else surface?.release()
+            }
+        }
+
         override fun stop(token: Long) {
             if (Binder.getCallingUid() != Process.myUid()) return
             main.post { current?.takeIf { it.id == token }?.cancel() }

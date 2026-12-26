@@ -33,9 +33,11 @@ The Mac's GraalVM 17 distribution failed the Android Gradle plugin's
 
 ## First session
 
-1. Open **AI Phone**. Leave **Offline device test** enabled and choose whether
-   to use the rear camera. Hold the phone upright for video.
-2. Tap **Start session**. Allow microphone and, if selected, camera access.
+1. Open **AI Phone**. The sliders button opens **Model settings**. Leave
+   **Offline device test** enabled for local testing.
+2. Tap **Start voice** and allow microphone access. For video, tap the camera
+   button before or during a session and allow camera access. Hold the phone
+   upright. Use the arrows to switch lenses or tap the camera again for voice only.
    Allow notifications on Android 13+ for easy access to Stop.
 3. Wait for one vibration and the active session tone. The offline peer checks
    microphone packets and, when enabled, an H.264 keyframe. It injects a test
@@ -45,9 +47,9 @@ The Mac's GraalVM 17 distribution failed the Android Gradle plugin's
    Stop from the app, the notification, or a connected headset's play/pause key
    when Android routes that key to the session. Two pulses indicate a normal stop.
    Three pulses indicate a failure.
-5. To use the system assistant gesture, select **Choose default assistant** and
-   opt in through Android. Changing capture mode requires starting once in the
-   app before using that mode through the gesture. The assistant does not request
+5. To use the system assistant gesture, select **Choose default assistant** in settings and
+   opt in through Android. Start once in the app after changing offline mode.
+   Assistant invocations always start voice only. The assistant does not request
    screen contents or screenshots. It does not listen for a wake word.
 
 The system chooses the gesture. On the Android 12 AOSP emulator with long-press
@@ -67,7 +69,7 @@ reasoning effort before saving. For the debug build switch off **Offline
 device test**, then start explicitly. Both providers can incur charges.
 The release build omits the offline peers and requires a live configuration.
 
-MOSS receives 16 kHz microphone PCM and optional rear-camera H.264. The backend
+MOSS receives 16 kHz microphone PCM and optional rear or front camera H.264. The backend
 can receive transcripts before delegation for speculative inference. The
 backend registry only has the existing intermediate result reporter. This
 prototype has no Android app-control, navigation, or messaging tools.
@@ -128,7 +130,7 @@ cd android
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
 ```
 
-Use a disposable ARM64 emulator with a simulated rear camera and microphone
+Use a disposable ARM64 emulator with simulated front and rear cameras and a microphone
 for the instrumentation tests. Select its serial explicitly. The tests grant
 device permissions on the emulator, put its display to sleep, and deliberately
 terminate the test app's agent process in the Binder-death case.

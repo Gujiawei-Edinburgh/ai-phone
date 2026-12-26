@@ -16,8 +16,8 @@ fun preferences(context: Context): SharedPreferences =
     context.getSharedPreferences("controls", Context.MODE_PRIVATE)
 
 fun SharedPreferences.mode() = Mode(
-    getBoolean("video", true),
-    BuildConfig.DEBUG && getBoolean("offline", true)
+    video = false,
+    offline = BuildConfig.DEBUG && getBoolean("offline", true)
 )
 
 // Only non-secret preferences are cached. The agent process reads a fresh

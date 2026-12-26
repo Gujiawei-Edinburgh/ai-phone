@@ -27,6 +27,7 @@ class AudioDevice(
     private var track: AudioTrack? = null
     private var aec: AcousticEchoCanceler? = null
     private var worker: Thread? = null
+    private var speakerRequested = false
     @Volatile private var running = false
 
     private fun format(rate: Int, mask: Int) = AudioFormat.Builder()
@@ -38,6 +39,12 @@ class AudioDevice(
             fail(R.string.error_focus)
             return
         }
+        // Voice communication otherwise defaults to the telephone earpiece.
+        val speaker = manager.availableCommunicationDevices.first {
+            it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        }
+        speakerRequested = manager.setCommunicationDevice(speaker)
+        check(speakerRequested)
         val mono = AudioFormat.CHANNEL_IN_MONO
         val minimum = AudioRecord.getMinBufferSize(16000, mono, AudioFormat.ENCODING_PCM_16BIT)
         check(minimum > 0)
@@ -55,6 +62,11 @@ class AudioDevice(
             .setAudioFormat(format(48000, out)).setBufferSizeInBytes(maxOf(size, 7680))
             .setTransferMode(AudioTrack.MODE_STREAM).build()
         // Let short replies start before filling the whole streaming buffer.
+        if (BuildConfig.DEBUG) {
+            track!!.addOnRoutingChangedListener(AudioRouting.OnRoutingChangedListener { output ->
+                android.util.Log.d("AIPhoneAudio", "Playback device type: ${output.routedDevice?.type}")
+            }, android.os.Handler(context.mainLooper))
+        }
         track!!.setStartThresholdInFrames(1)
         track!!.play()
         mic.startRecording()
@@ -91,11 +103,15 @@ class AudioDevice(
 
     fun close() {
         running = false
-        runCatching { record?.stop() }
-        worker?.join(1000)
-        aec?.release()
-        record?.release()
-        track?.release()
-        manager.abandonAudioFocusRequest(focus)
+        try {
+            runCatching { record?.stop() }
+            worker?.join(1000)
+            aec?.release()
+            record?.release()
+            track?.release()
+        } finally {
+            if (speakerRequested) manager.clearCommunicationDevice()
+            manager.abandonAudioFocusRequest(focus)
+        }
     }
 }

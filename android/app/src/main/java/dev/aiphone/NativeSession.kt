@@ -28,7 +28,14 @@ class NativeSession(
     private val reason = AtomicInteger()
     private val sessionError = if (mode.offline) R.string.error_test else R.string.error_runtime
     private val audio = AudioDevice(app, ::capture, ::cancel)
-    private var video: CameraDevice? = null
+    private val cameras = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var video: CameraDevice? = null
+    @Volatile private var enabled = mode.video
+    @Volatile private var generation = 0
+    private var surface: android.view.Surface? = null
+    private var fps = 0
+    private var kbps = 0
+    private var interval = 0
     private var agentReady = false
     private var notified = false
     @Volatile private var lastMic = 0L
@@ -38,7 +45,7 @@ class NativeSession(
         override fun run() {
             if (isCancelled()) return
             val now = SystemClock.elapsedRealtime()
-            if (now - lastMic > 10_000 || mode.video && now - lastCamera > 10_000 ||
+            if (now - lastMic > 10_000 || enabled && now - lastCamera > 10_000 ||
                 runCatching { audio.silenced() }.getOrDefault(true)) {
                 cancel(R.string.error_capture)
             } else {
@@ -60,8 +67,13 @@ class NativeSession(
                 if (!expected) reason.compareAndSet(0, sessionError)
                 main.removeCallbacks(monitor)
                 runCatching { audio.close() }
-                runCatching { video?.close() }
-                main.post { ended(reason.get()) }
+                cameras.submit { video?.close() }.get()
+                cameras.shutdown()
+                main.post {
+                    surface?.release()
+                    surface = null
+                    ended(reason.get())
+                }
             }
         }
     }
@@ -101,13 +113,63 @@ class NativeSession(
         try {
             // Opening the encoder can take longer than the entire bounded
             // PCM queue on a cold start. Start the microphone last.
-            if (mode.video) {
-                video = CameraDevice(app, ::capture) { cancel(R.string.error_capture) }
-                video!!.start(fps, kbps, intervalMs)
-            }
+            this.fps = fps
+            this.kbps = kbps
+            interval = intervalMs
+            if (mode.video) openCamera(false, 0)
             if (!isCancelled()) audio.start()
         } catch (_: Exception) {
             cancel(R.string.error_capture)
+        }
+    }
+
+    fun preview(next: android.view.Surface?) {
+        val old = surface
+        surface = next
+        video?.preview(next)
+        old?.release()
+    }
+
+    private fun openCamera(front: Boolean, version: Int) {
+        val device = CameraDevice(app, front, { kind, data ->
+            if (version == generation) capture(kind, data)
+        }) {
+            if (version == generation) cancel(R.string.error_capture)
+        }
+        video = device
+        main.post {
+            if (version == generation && surface != null) device.preview(surface)
+        }
+        device.start(fps, kbps, interval)
+    }
+
+    fun camera(on: Boolean, front: Boolean) {
+        if (isCancelled()) return
+        val version = ++generation
+        val changed = enabled != on
+        lastCamera = SystemClock.elapsedRealtime()
+        enabled = on
+        if (!on) {
+            surface?.release()
+            surface = null
+        }
+        // Serialize close/open and provider state changes. A flip keeps video on.
+        try {
+            cameras.execute {
+                try {
+                    video?.close()
+                    video = null
+                    if (isCancelled()) return@execute
+                    if (changed && !submit(id, if (on) 3 else 4, byteArrayOf())) {
+                        return@execute cancel(sessionError)
+                    }
+                    if (on && version == generation) openCamera(front, version)
+                } catch (_: Exception) {
+                    cancel(R.string.error_capture)
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // Session shutdown won the race.
         }
     }
 

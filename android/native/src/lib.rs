@@ -9,7 +9,7 @@ mod fixture;
 mod playback;
 
 use ai_phone::{
-    moss::{camera_frame, Playback, Session},
+    moss::{camera_frame, camera_state, Playback, Session},
     store::SqliteStore,
     Output,
 };
@@ -98,6 +98,9 @@ impl Registry {
                     &data,
                 )))?;
             }
+            3 | 4 if data.is_empty() => port
+                .input
+                .try_send(UserInput::Video(camera_state(kind == 3)))?,
             _ => bail!("invalid media kind"),
         }
         Ok(())
@@ -147,7 +150,7 @@ async fn connect(config: &str, video: bool, offline: bool) -> Result<Connection>
         model: creds.backend_model,
         reasoning_effort: creds.reasoning_effort,
     }));
-    let (session, playback) = Session::live(&creds.moss_key, video, true).await?;
+    let (session, playback) = Session::interactive(&creds.moss_key, video).await?;
     Ok(Connection {
         session,
         playback,

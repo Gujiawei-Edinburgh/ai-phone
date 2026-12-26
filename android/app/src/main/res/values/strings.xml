@@ -3,17 +3,17 @@
     <style name="PhoneTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#006454</item>
-        <item name="android:windowBackground">#F5F8F6</item>
-        <item name="android:statusBarColor">#F5F8F6</item>
-        <item name="android:navigationBarColor">#F5F8F6</item>
+        <item name="android:windowBackground">#FAFBFD</item>
+        <item name="android:statusBarColor">#FAFBFD</item>
+        <item name="android:navigationBarColor">#FAFBFD</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
-    <string name="idle">Ready to start</string>
+    <string name="idle">Ready to talk</string>
     <string name="starting">Starting…</string>
     <string name="active">Session active</string>
     <string name="stopping">Stopping…</string>
-    <string name="start">Start session</string>
+    <string name="start">Start voice</string>
     <string name="stop">Stop session</string>
     <string name="error_runtime">Session ended. Check your connection and model settings.</string>
     <string name="error_test">Offline test failed. Stop other recording apps and try again.</string>
@@ -23,7 +23,7 @@
     <string name="error_service">Session ended. The agent service is unavailable.</string>
     <string name="error_focus">Session ended because another app needs audio.</string>
     <string name="error_timeout">The agent did not respond in time. Session stopped.</string>
-    <string name="video">Use rear camera</string>
+    <string name="video">Turn camera on</string>
     <string name="offline">Offline device test</string>
     <string name="test_info">Test the devices and both agents locally. No media leaves the phone. The session continues with the screen off.</string>
     <string name="live_info">MOSS receives live audio and any enabled video. Your backend receives transcripts and delegated tasks. Capture continues with the screen off.</string>
@@ -46,4 +46,10 @@
     <string name="local">Offline test</string>
     <string name="live">Live</string>
     <string name="notice">%1$s · %2$s</string>
+    <string name="video_off">Turn camera off</string>
+    <string name="flip_front">Switch to front camera</string>
+    <string name="flip_back">Switch to rear camera</string>
+    <string name="front">Front camera</string>
+    <string name="rear">Rear camera</string>
+    <string name="sharing">Video is on. Capture continues with the screen off.</string>
 </resources>

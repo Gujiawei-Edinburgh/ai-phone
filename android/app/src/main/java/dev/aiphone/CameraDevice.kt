@@ -14,11 +14,13 @@ import android.media.*
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Size
+import android.view.Surface
 import java.nio.ByteBuffer
 
-/** Rear camera, upright portrait YUV, one Annex B access unit per submission. */
+/** Camera2, upright portrait YUV, one Annex B access unit per submission. */
 class CameraDevice(
     private val context: Context,
+    private val front: Boolean,
     private val capture: (Int, ByteArray) -> Unit,
     private val fail: () -> Unit
 ) {
@@ -36,9 +38,10 @@ class CameraDevice(
     fun start(fps: Int, kbps: Int, intervalMs: Int) {
         check(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
         val cameras = context.getSystemService(CameraManager::class.java)
+        val facing = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
         val id = cameras.cameraIdList.first {
             val spec = cameras.getCameraCharacteristics(it)
-            spec[CameraCharacteristics.LENS_FACING] == CameraCharacteristics.LENS_FACING_BACK &&
+            spec[CameraCharacteristics.LENS_FACING] == facing &&
                 spec[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]
                     ?.getOutputSizes(ImageFormat.YUV_420_888)?.contains(Size(640, 480)) == true
         }
@@ -75,26 +78,7 @@ class CameraDevice(
             override fun onOpened(camera: Camera) {
                 device = camera
                 if (closed) return camera.close()
-                guarded {
-                    val config = SessionConfiguration(SessionConfiguration.SESSION_REGULAR,
-                        listOf(OutputConfiguration(source.surface)), context.mainExecutor,
-                        object : CameraCaptureSession.StateCallback() {
-                            override fun onConfigured(s: CameraCaptureSession) {
-                                if (closed) return s.close()
-                                session = s
-                                guarded {
-                                    val request = camera.createCaptureRequest(Camera.TEMPLATE_RECORD)
-                                    request.addTarget(source.surface)
-                                    s.setRepeatingRequest(request.build(), null, handler)
-                                }
-                            }
-                            override fun onConfigureFailed(s: CameraCaptureSession) {
-                                s.close()
-                                if (!closed) fail()
-                            }
-                        })
-                    camera.createCaptureSession(config)
-                }
+                configure(camera)
             }
             override fun onDisconnected(camera: Camera) {
                 camera.close()
@@ -102,6 +86,38 @@ class CameraDevice(
             }
             override fun onError(camera: Camera, error: Int) = onDisconnected(camera)
         })
+    }
+
+    // Main looper. Keep encoding to the ImageReader when the UI disappears.
+    private var preview: Surface? = null
+    private var revision = 0
+
+    fun preview(surface: Surface?) {
+        preview = surface
+        device?.let { configure(it) }
+    }
+
+    private fun configure(camera: Camera) = guarded {
+        val version = ++revision
+        val targets = listOfNotNull(checkNotNull(reader).surface, preview?.takeIf { it.isValid })
+        val config = SessionConfiguration(SessionConfiguration.SESSION_REGULAR,
+            targets.map { OutputConfiguration(it) }, context.mainExecutor,
+            object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(s: CameraCaptureSession) {
+                    if (closed || version != revision) return s.close()
+                    session = s
+                    guarded {
+                        val request = camera.createCaptureRequest(Camera.TEMPLATE_RECORD)
+                        targets.forEach { request.addTarget(it) }
+                        s.setRepeatingRequest(request.build(), null, handler)
+                    }
+                }
+                override fun onConfigureFailed(s: CameraCaptureSession) {
+                    s.close()
+                    if (!closed && version == revision) fail()
+                }
+            })
+        camera.createCaptureSession(config)
     }
 
     private inline fun guarded(block: () -> Unit) {

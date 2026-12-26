@@ -26,6 +26,36 @@ class AgentManagerService : Service() {
             private set
         var listener: ((Session) -> Unit)? = null
 
+        // The Activity and manager share the main looper. Only surface handles
+        // cross Binder, never preview pixels.
+        private var owner: AgentManagerService? = null
+
+        fun camera(enabled: Boolean, front: Boolean = false) {
+            val service = owner ?: return
+            if (session.phase != Phase.ACTIVE) return
+            val mode = session.mode.copy(video = enabled)
+            if (!service.canCapture(mode)) return
+            val next = session.copy(mode = mode, front = enabled && front)
+            if (next == session) return
+            try {
+                if (enabled != session.mode.video) service.foreground(next)
+                service.runtime?.camera(next.id, enabled, next.front)
+                service.publish(next)
+            } catch (_: Exception) {
+                service.requestStop(R.string.error_capture)
+            }
+        }
+
+        fun preview(surface: android.view.Surface?) {
+            val service = owner ?: return
+            if (session.phase != Phase.ACTIVE || !session.mode.video) return
+            try {
+                service.runtime?.preview(session.id, surface)
+            } catch (_: RemoteException) {
+                service.requestStop(R.string.error_service)
+            }
+        }
+
         fun start(context: Context, mode: Mode) {
             if (session.phase != Phase.IDLE) return
             val error = when {
@@ -156,6 +186,7 @@ class AgentManagerService : Service() {
     private fun begin(mode: Mode) {
         val token = SystemClock.elapsedRealtimeNanos()
         pendingFailure = 0
+        owner = this
         publish(session.start(token, mode))
         if (!canCapture(mode)) return finish(token, R.string.error_permission)
         if (!mode.offline && !Settings.exists(this)) return finish(token, R.string.error_settings)
@@ -163,9 +194,7 @@ class AgentManagerService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
             )
-            val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                (if (mode.video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
-            startForeground(NOTIFICATION, notification(), types)
+            foreground(session)
             // A session can outlive the display. Release on every completion,
             // timeout, Binder death, and service destruction.
             wake = getSystemService(PowerManager::class.java)
@@ -214,7 +243,14 @@ class AgentManagerService : Service() {
         }
     }
 
+    private fun foreground(state: Session) {
+        val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+            (if (state.mode.video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
+        startForeground(NOTIFICATION, notification(state), types)
+    }
+
     private fun release() {
+        owner = null
         main.removeCallbacks(deadline)
         runtime = null
         binding?.let { runCatching { unbindService(it) } }
@@ -253,7 +289,7 @@ class AgentManagerService : Service() {
         listener?.invoke(next)
     }
 
-    private fun notification(): Notification {
+    private fun notification(session: Session = Companion.session): Notification {
         val action = PendingIntent.getService(this, session.id.toInt(), stopIntent(this),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),

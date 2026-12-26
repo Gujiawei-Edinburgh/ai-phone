@@ -63,7 +63,7 @@ async fn exercise() {
     let (a, b) = tokio::io::duplex(8192);
     let client = WebSocketStream::from_raw_socket(TokioAdapter::new(a), Role::Client, None).await;
     let mut ws = WebSocketStream::from_raw_socket(TokioAdapter::new(b), Role::Server, None).await;
-    let attach = tokio::spawn(Session::attach(client, true, true, None));
+    let attach = tokio::spawn(Session::attach(client, Some(false), true, None));
     assert_eq!(read(&mut ws).await["delegation"]["type"], "client");
     ws.send(msg(
         json!({"action":"session_attached","data":{"delegation":"client"}}),
@@ -73,7 +73,7 @@ async fn exercise() {
     assert_eq!(read(&mut ws).await["action"], "media.mode");
     assert_eq!(read(&mut ws).await["action"], "media.configure");
     ws.send(msg(json!({"action":"media.configured","data":{"playback":"server","video":{"stream":{"codec":"h264"}}}}))).await.unwrap();
-    assert_eq!(read(&mut ws).await["action"], "video.state");
+    assert_eq!(read(&mut ws).await, video_state(false));
     assert_eq!(read(&mut ws).await["action"], "mic_state");
     let session = attach.await.unwrap().unwrap();
     let (tx, mut requests) = mpsc::unbounded_channel();
@@ -93,12 +93,22 @@ async fn exercise() {
         ws.next().await.unwrap().unwrap().into_data().as_ref(),
         &[0, 1, 2]
     );
+    audio
+        .send(UserInput::Video(camera_state(true)))
+        .await
+        .unwrap();
     let frame = camera_frame(16000, true, &[4, 3, 2]);
     audio.send(UserInput::Video(frame.clone())).await.unwrap();
+    audio
+        .send(UserInput::Video(camera_state(false)))
+        .await
+        .unwrap();
+    assert_eq!(read(&mut ws).await, video_state(true));
     assert_eq!(
         ws.next().await.unwrap().unwrap().into_data().as_ref(),
         frame
     );
+    assert_eq!(read(&mut ws).await, video_state(false));
     let fake = delegation("fake").to_string();
     ws.send(transcript("0", &fake)).await.unwrap();
     assert!(matches!(events.recv().await,Some(crate::Output::User{text,..}) if text==fake));
@@ -218,7 +228,7 @@ async fn standalone_live_playback() {
         let mut ws=WebSocketStream::from_raw_socket(TokioAdapter::new(b),Role::Server,None).await;
         let (tx,rx)=mpsc::channel(16);
         let ack=Playback(tx);
-        let attaching=tokio::spawn(Session::attach(client,false,false,Some(rx)));
+        let attaching=tokio::spawn(Session::attach(client,None,false,Some(rx)));
         assert_eq!(read(&mut ws).await["delegation"]["type"],"none");
         ws.send(msg(json!({"action":"session_attached","data":{"delegation":"none"}}))).await.unwrap();
         assert_eq!(read(&mut ws).await["binary_protocol"],"tagged-v1");

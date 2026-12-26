@@ -61,7 +61,7 @@ pub struct Session {
 
 impl Session {
     pub async fn connect(key: &str, camera: bool) -> anyhow::Result<Self> {
-        Self::open(key, camera, true, None).await
+        Self::open(key, camera.then_some(true), true, None).await
     }
 
     /// Use a real player clock. Keep the handle until the session ends.
@@ -72,13 +72,22 @@ impl Session {
     ) -> anyhow::Result<(Self, Playback)> {
         let (tx, rx) = mpsc::channel(128);
         Ok((
-            Self::open(key, camera, delegation, Some(rx)).await?,
+            Self::open(key, camera.then_some(true), delegation, Some(rx)).await?,
             Playback(tx),
         ))
     }
+    /// Negotiate video up front for clients with an in-call camera button.
+    pub async fn interactive(key: &str, camera: bool) -> anyhow::Result<(Self, Playback)> {
+        let (tx, rx) = mpsc::channel(128);
+        Ok((
+            Self::open(key, Some(camera), true, Some(rx)).await?,
+            Playback(tx),
+        ))
+    }
+
     async fn open(
         key: &str,
-        camera: bool,
+        camera: Option<bool>,
         delegation: bool,
         receipts: Option<mpsc::Receiver<Value>>,
     ) -> anyhow::Result<Self> {
@@ -112,13 +121,13 @@ impl Session {
     {
         let (tx, rx) = mpsc::channel(128);
         Ok((
-            Self::attach(ws, camera, true, Some(rx)).await?,
+            Self::attach(ws, Some(camera), true, Some(rx)).await?,
             Playback(tx),
         ))
     }
     async fn attach<S>(
         ws: S,
-        camera: bool,
+        camera: Option<bool>,
         delegation: bool,
         receipts: Option<mpsc::Receiver<Value>>,
     ) -> anyhow::Result<Self>
@@ -152,7 +161,7 @@ impl Session {
             .send(json!({"action":"media.mode","binary_protocol":"tagged-v1"}))
             .await?;
         let mut config = json!({"action":"media.configure","playback":playback});
-        if camera {
+        if camera.is_some() {
             config["video"] = json!({"stream":{"codecs":["h264"],"fps":10,"max_long_side":640,"bitrate_kbps":700,"keyframe_interval_ms":2000}});
         }
         session.send(config).await?;
@@ -161,13 +170,11 @@ impl Session {
             media["playback"] == playback,
             "requested playback clock unavailable"
         );
-        if camera {
+        if let Some(enabled) = camera {
             let stream = &media["video"]["stream"];
             ensure!(stream["codec"] == "h264", "H.264 unavailable");
             session.video = Some(stream.clone());
-            session
-                .send(json!({"action":"video.state","source":"camera","enabled":true}))
-                .await?;
+            session.send(video_state(enabled)).await?;
         }
         session
             .send(json!({"action":"mic_state","enabled":true}))
@@ -303,6 +310,16 @@ impl Decoder {
             finalized,
         }))
     }
+}
+
+// These short internal packets cannot be H.264 frames. Queue them alongside
+// frames so a camera-off message cannot overtake the last frame.
+pub fn camera_state(enabled: bool) -> Vec<u8> {
+    vec![5, u8::from(enabled)]
+}
+
+fn video_state(enabled: bool) -> Value {
+    json!({"action":"video.state","source":"camera","enabled":enabled})
 }
 
 /// One complete Annex B camera frame. Time is measured in microphone samples.
@@ -450,6 +467,9 @@ fn media(command: ModelCommand) -> anyhow::Result<Message> {
             tagged
         }
         ModelCommand::Input(ModelInput::Video(bytes)) => {
+            if let [5, enabled @ 0..=1] = bytes.as_slice() {
+                return Ok(Message::Text(video_state(*enabled == 1).to_string().into()));
+            }
             ensure!(
                 bytes.len() > 10 && bytes[0] == 5,
                 "use camera_frame() for video"
