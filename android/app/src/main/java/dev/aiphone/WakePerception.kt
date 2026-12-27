@@ -47,19 +47,19 @@ internal class WakePerception(
     private val subscriptions = mutableMapOf<String, Subscription>()
     private val notices = mutableMapOf<String, Pair<String, Int>>()
 
-    private fun denied(): String? = when {
+    private fun denied(launch: Boolean = false): String? = when {
         offline -> "offline"
-        !prefs.getBoolean(SHARE, false) -> "sharing_disabled"
+        !launch && !prefs.getBoolean(SHARE, false) -> "sharing_disabled"
         app.locked() -> "locked"
         else -> null
     }
 
     private fun error(code: String) = JSONObject().put("error", code)
 
-    private fun finish(id: Long, result: JSONObject) {
+    private fun finish(id: Long, result: JSONObject, launch: Boolean = false) {
         if (closed || !reads.containsKey(id)) return
         reads.remove(id)
-        val text = (denied()?.let(::error) ?: result).toString()
+        val text = (denied(launch)?.let(::error) ?: result).toString()
         send(id, if (text.toByteArray().size <= 60000) text else error("too_large").toString())
     }
 
@@ -72,26 +72,20 @@ internal class WakePerception(
             return
         }
         reads[id] = null
-        denied()?.let { return finish(id, error(it)) }
         try {
             val message = JSONObject(command)
             val args = message.getJSONObject("args")
-            val handle = when (message.getString("method")) {
+            val method = message.getString("method")
+            val launch = method == "OpenApp"
+            denied(launch)?.let { return finish(id, error(it), launch) }
+            val handle = when (method) {
+                "OpenApp" -> return finish(id, app.openApp(args.getString("app_id")), launch = true)
                 "GetCurrentLocation" -> manager.currentLocation { reading ->
                     finish(id, reading.result {
                         JSONObject().put("latitude", it.latitude).put("longitude", it.longitude)
                             .put("accuracy_meters", it.accuracyMeters.toDouble())
                             .put("measured_at", it.timeMillis).put("precise_permission", it.precisePermission)
                     })
-                }
-                "GetUiTree" -> {
-                    val expected = args.getString("expected_package")
-                    if (expected.isBlank()) return finish(id, error("invalid_arguments"))
-                    manager.uiTree { reading ->
-                        finish(id, reading.result { tree ->
-                            if (tree.packageName != expected) error("wrong_app") else tree.json()
-                        })
-                    }
                 }
                 "RegisterInterest" -> return finish(id, register(id, args))
                 else -> return finish(id, error("unknown_method"))
@@ -166,20 +160,4 @@ internal class WakePerception(
         watches.clear()
         notices.clear()
     }
-}
-
-private fun UiTree.json(): JSONObject {
-    var remaining = 120
-    var clipped = truncated
-    fun children(nodes: List<UiNode>): JSONArray {
-        val array = JSONArray()
-        for (node in nodes) {
-            if (remaining-- <= 0) { clipped = true; break }
-            array.put(JSONObject().put("role", node.role).put("label", node.label)
-                .put("text", node.text).put("clickable", node.clickable).put("children", children(node.children)))
-        }
-        return array
-    }
-    return JSONObject().put("package", packageName).put("captured_at", System.currentTimeMillis())
-        .put("roots", children(roots)).put("truncated", clipped)
 }

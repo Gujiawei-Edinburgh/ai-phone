@@ -6,7 +6,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 
-enum class Unavailable { DISABLED, PERMISSION, LOCKED, NO_SOURCE, BUSY, TIMEOUT, NO_DATA }
+enum class Unavailable { DISABLED, PERMISSION, LOCKED, NO_SOURCE, TIMEOUT, NO_DATA }
 
 sealed interface Reading<out T> {
     data class Value<T>(val data: T) : Reading<T>
@@ -18,13 +18,6 @@ data class Position(
     val timeMillis: Long, val precisePermission: Boolean
 )
 
-data class UiNode(
-    val role: String?, val label: String?, val text: String?,
-    val clickable: Boolean, val children: List<UiNode>
-)
-
-data class UiTree(val packageName: String, val roots: List<UiNode>, val truncated: Boolean)
-
 class PhoneApplication : Application() {
     internal val perception by lazy { PerceptionManager(this) }
 }
@@ -33,7 +26,6 @@ class PhoneApplication : Application() {
 class PerceptionManager internal constructor(private val app: Application) {
     companion object {
         const val LOCATION = "perception_location"
-        const val UI_TREE = "perception_ui"
         const val NOTIFICATION_APPS = "perception_apps"
 
         fun get(context: Context): PerceptionManager {
@@ -44,18 +36,12 @@ class PerceptionManager internal constructor(private val app: Application) {
 
     private val prefs = preferences(app)
     private val events = NotificationInterests()
-    internal val assist = AssistReader(app)
     private val locations = LocationReader(app)
 
     /** Cancel a pending request by closing the handle. No continuous location tracking. */
     fun currentLocation(receive: (Reading<Position>) -> Unit): AutoCloseable {
         checkMainThread()
         return locations.request(receive)
-    }
-
-    fun uiTree(receive: (Reading<UiTree>) -> Unit): AutoCloseable {
-        checkMainThread()
-        return assist.request(receive)
     }
 
     fun subscribe(interest: Interest, receive: (Notice) -> Unit): Subscription {

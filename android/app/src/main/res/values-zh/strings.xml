@@ -50,7 +50,7 @@
     <string name="perception">感知与隐私</string>
     <string name="perception_help">每项感知均须单独授权。本机测试数据不会上传。</string>
     <string name="share_perception">允许实时智能体使用感知数据</string>
-    <string name="share_help">按需获取的位置、界面文字和订阅的通知可发送给后端模型。回复会发送给 MOSS 并可能通过扬声器播放。上下文在多次会话间保留在内存中，结束会话即停止订阅。更改授权后，下次会话将重置历史。</string>
+    <string name="share_help">按需获取的位置和订阅的通知预览可发送给后端模型。回复会发送给 MOSS 并可能通过扬声器播放。上下文在多次会话间保留在内存中，结束会话即停止订阅。更改授权后，下次会话将重置历史。</string>
     <string name="location_access">允许请求当前位置</string>
     <string name="check_location">测试当前位置</string>
     <string name="location_help">可在系统设置中选择大致位置或精确位置。不在后台持续定位。</string>
@@ -64,6 +64,7 @@
     <string name="notification_settings">管理系统通知使用权</string>
     <string name="choose_apps">选择允许的应用（%1$d）</string>
     <string name="notice_count">本次页面打开期间收到 %1$d 条通知或更新</string>
-    <string name="ui_access">允许请求界面结构</string>
-    <string name="ui_help">允许默认助手按需读取当前应用的可见文字和控件。应用可能拒绝提供数据。不会截屏。</string>
+    <string name="control_title">仅打开应用</string>
+    <string name="control_help">为了你的安全，AI Phone 只会按你的要求打开已选应用，后续操作由你完成。不会读取应用界面、点击或输入。通知预览需单独授权。</string>
+    <string name="control_apps">选择可打开的应用（%1$d）</string>
 </resources>

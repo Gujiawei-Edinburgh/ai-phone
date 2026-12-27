@@ -24,6 +24,7 @@ class PerceptionActivity : Activity() {
     private lateinit var locate: Button
     private lateinit var access: TextView
     private lateinit var apps: Button
+    private lateinit var launchApps: Button
     private lateinit var count: TextView
     private var reading: AutoCloseable? = null
     private var diagnostics: Subscription? = null
@@ -93,16 +94,11 @@ class PerceptionActivity : Activity() {
         button(R.string.notification_settings) {
             startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-        apps = button(R.string.choose_apps) { chooseApps() }
+        apps = button(R.string.choose_apps) { chooseApps(PerceptionManager.NOTIFICATION_APPS, R.string.notice_access) }
         count = text(R.string.notice_help)
-        toggle(R.string.ui_access).apply {
-            isChecked = prefs.getBoolean(PerceptionManager.UI_TREE, false)
-            setOnClickListener {
-                prefs.edit().putBoolean(PerceptionManager.UI_TREE, isChecked).apply()
-                prefs.resetHistory()
-            }
-        }
-        text(R.string.ui_help)
+        text(R.string.control_title, 20)
+        text(R.string.control_help)
+        launchApps = button(R.string.control_apps) { chooseApps(LAUNCH_APPS, R.string.control_title) }
     }
 
     private fun locationGranted() = checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED
@@ -149,29 +145,31 @@ class PerceptionActivity : Activity() {
         super.onPause()
     }
 
-    private fun allowed() = prefs.getStringSet(PerceptionManager.NOTIFICATION_APPS, emptySet()).orEmpty()
+    private fun allowed(key: String) = prefs.getStringSet(key, emptySet()).orEmpty()
     private fun updateApps() {
-        apps.text = getString(R.string.choose_apps, allowed().size)
+        apps.text = getString(R.string.choose_apps, allowed(PerceptionManager.NOTIFICATION_APPS).size)
+        launchApps.text = getString(R.string.control_apps, allowed(LAUNCH_APPS).size)
     }
 
     @Suppress("DEPRECATION")
-    private fun chooseApps() {
+    private fun chooseApps(key: String, title: Int) {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val options = packageManager.queryIntentActivities(intent, 0)
             .associate { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
             .minus(packageName).toMutableMap()
-        val selected = allowed().toMutableSet()
+        if (key == LAUNCH_APPS) options.keys.removeAll { !canLaunchPackage(it) }
+        val selected = allowed(key).toMutableSet()
         selected.forEach { options.putIfAbsent(it, it) }
         val rows = options.entries.sortedBy { it.value }
-        AlertDialog.Builder(this).setTitle(R.string.notice_access)
+        AlertDialog.Builder(this).setTitle(title)
             .setMultiChoiceItems(rows.map { it.value + "\n" + it.key }.toTypedArray(),
                 BooleanArray(rows.size) { rows[it].key in selected }) { _, index, checked ->
                 val key = rows[index].key
                 if (checked) selected.add(key) else selected.remove(key)
             }
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (allowed() != selected) prefs.resetHistory()
-                prefs.edit().putStringSet(PerceptionManager.NOTIFICATION_APPS, selected).apply()
+                if (key == PerceptionManager.NOTIFICATION_APPS && allowed(key) != selected) prefs.resetHistory()
+                prefs.edit().putStringSet(key, selected).apply()
                 updateApps()
             }.setNegativeButton(android.R.string.cancel, null).show()
     }

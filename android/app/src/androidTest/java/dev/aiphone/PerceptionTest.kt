@@ -41,7 +41,7 @@ class PerceptionTest {
 
     @After fun cleanup() {
         if (!::screen.isInitialized) return
-        prefs.edit().remove(SHARE).remove(PerceptionManager.UI_TREE).remove(PerceptionManager.LOCATION)
+        prefs.edit().remove(SHARE).remove(PerceptionManager.LOCATION)
             .remove(PerceptionManager.NOTIFICATION_APPS).commit()
         main { screen.finish() }
     }
@@ -52,14 +52,14 @@ class PerceptionTest {
         try {
             main {
                 val views = ArrayList<android.view.View>()
-                controls.window.decorView.findViewsWithText(views, app.getString(R.string.ui_access),
+                controls.window.decorView.findViewsWithText(views, app.getString(R.string.share_perception),
                     android.view.View.FIND_VIEWS_WITH_TEXT)
                 val toggle = views.single() as android.widget.Switch
                 assertFalse(toggle.isChecked)
                 toggle.performClick()
-                assertTrue(prefs.getBoolean(PerceptionManager.UI_TREE, false))
+                assertTrue(prefs.getBoolean(SHARE, false))
                 toggle.performClick()
-                assertFalse(prefs.getBoolean(PerceptionManager.UI_TREE, true))
+                assertFalse(prefs.getBoolean(SHARE, true))
                 assertEquals(Phase.IDLE, AgentManagerService.session.phase)
             }
         } finally {
@@ -71,8 +71,7 @@ class PerceptionTest {
         main {
             var results = 0
             manager.currentLocation { assertEquals(Reading.Missing(Unavailable.DISABLED), it); results++ }
-            manager.uiTree { assertEquals(Reading.Missing(Unavailable.DISABLED), it); results++ }
-            assertEquals(2, results)
+            assertEquals(1, results)
             val sub = manager.subscribe(Interest(setOf(NoticeType.POSTED))) { fail("not allowed") }
             manager.notification(NoticeType.POSTED, "unapproved") { error("must not read") }
             sub.close()
@@ -194,38 +193,11 @@ class PerceptionTest {
         }
     }
 
-    @Test fun assistantProvidesFreshStructureWithoutStartingVoice() {
+    @Test fun assistantBlocksScreenContext() {
         val original = shell("settings get secure voice_interaction_service")
-        val queue = LinkedBlockingQueue<Reading<UiTree>>()
         try {
             shell("settings put secure voice_interaction_service dev.aiphone/.PhoneAssistant")
             SystemClock.sleep(1200)
-            prefs.edit().putBoolean(PerceptionManager.UI_TREE, true).apply()
-            main {
-                manager.uiTree { queue.offer(it) }
-                manager.uiTree { assertEquals(Reading.Missing(Unavailable.BUSY), it) }
-            }
-            val result = queue.poll(7, TimeUnit.SECONDS)
-            assertTrue("Assist failed: " + (result as? Reading.Missing)?.reason, result is Reading.Value)
-            val tree = (result as Reading.Value).data
-            assertEquals(app.packageName, tree.packageName)
-            fun hasStart(node: UiNode): Boolean =
-                node.text == app.getString(R.string.start) || node.children.any(::hasStart)
-            assertTrue(tree.roots.any(::hasStart))
-            val results = LinkedBlockingQueue<JSONObject>()
-            lateinit var bridge: WakePerception
-            main {
-                prefs.edit().putBoolean(SHARE, true).apply()
-                bridge = WakePerception(app, false) { _, value -> results.offer(JSONObject(value)) }
-                bridge.request(1, command("GetUiTree", JSONObject().put("expected_package", "other.app")))
-            }
-            assertEquals("wrong_app", results.poll(7, TimeUnit.SECONDS)!!.getString("error"))
-            main { bridge.request(2, command("GetUiTree", JSONObject().put("expected_package", app.packageName))) }
-            val snapshot = results.poll(7, TimeUnit.SECONDS)!!
-            assertEquals(app.packageName, snapshot.getString("package"))
-            assertTrue(snapshot.getJSONArray("roots").length() > 0)
-            main { bridge.close() }
-            assertEquals(Phase.IDLE, AgentManagerService.session.phase)
             assertTrue(shell("dumpsys voiceinteraction").contains("mDisabledShowContext=3"))
         } finally {
             val resolver = app.contentResolver

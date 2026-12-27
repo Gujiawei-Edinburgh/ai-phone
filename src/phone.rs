@@ -35,10 +35,9 @@ pub(crate) fn register(
     reports: Reports,
     requests: mpsc::Sender<Request>,
 ) {
-    let package = json!({"type":"string","description":"Android package name, e.g. com.tencent.mm for WeChat"});
     let specs = [
         ("GetCurrentLocation", "Get one location fix only for an explicitly location-dependent request. Coordinates do not identify places.", json!({}), vec![]),
-        ("GetUiTree", "Read the visible structure of the specified foreground app (美团: com.sankuai.meituan) only when the user explicitly asks to inspect it. Never guess the target or rely on this for remembered facts.", json!({"expected_package":package}), vec!["expected_package"]),
+        ("OpenApp", "Only request launch of an explicitly named, approved app. The user handles all in-app actions. No screen access or confirmation of foreground state.", json!({"app_id":{"type":"string","minLength":1,"description":"Android launcher package name"}}), vec!["app_id"]),
         ("RegisterInterest", "Subscribe to explicitly requested notifications for this wake. Each delivery keeps the subscription active. Use notification.posted:com.tencent.mm for WeChat (includes updates), or notification.removed:<package>. Registration only starts waiting. One interest per delegation.", json!({"interest":{"type":"string","pattern":"^notification[.](posted|removed):[a-zA-Z0-9_.]+$"}}), vec!["interest"]),
         ("ReportProgress", "Speak one short alert about the current matching event while keeping the subscription active. For an ongoing WeChat watch use 你等的微信消息到了。 Omit private details by default.", json!({"text":{"type":"string","minLength":1,"maxLength":256}}), vec!["text"]),
         ("UnregisterInterest", "Use the owning delegation_id to stop monitoring before reporting its result. Only use a different delegation_id for an explicit user request to cancel that wait.", json!({"registration_id":{"type":"string","minLength":1}}), vec!["registration_id"]),
@@ -63,7 +62,7 @@ pub(crate) fn register(
                 async move {
                     crate::diagnostic(match name {
                         "GetCurrentLocation" => c"location requested",
-                        "GetUiTree" => c"UI tree requested",
+                        "OpenApp" => c"launch requested",
                         "RegisterInterest" => c"interest requested",
                         "ReportProgress" => c"alert requested",
                         "UnregisterInterest" => c"unregister requested",
@@ -73,9 +72,10 @@ pub(crate) fn register(
                     crate::diagnostic(match output["error"].as_str() {
                         Some("sharing_disabled") => c"sharing disabled",
                         Some("permission_denied") => c"permission denied",
-                        Some("wrong_app") => c"foreground app mismatch",
-                        Some("no_source") => c"assistant unavailable",
-                        Some("no_data") => c"no structure returned",
+                        Some("app_unavailable") => c"app unavailable",
+                        Some("too_large") => c"response too large",
+                        Some("action_failed") => c"action failed",
+                        Some("no_data") => c"no data returned",
                         Some("disabled") => c"capability disabled",
                         Some("timeout") => c"request timeout",
                         Some("locked") => c"device locked",

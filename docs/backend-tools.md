@@ -17,7 +17,7 @@ Keep the two existing Canary hosts. Preserve the ordered MOSS transcript and del
 
 Omit web search. The [MOSS Live reference](https://platform.moss.cn/docs/reference/moss-live/) describes simple web search under its hosted sandbox and describes client delegation separately. We use client delegation. Do not promise web results or silently switch executors.
 
-## First review set
+## Implemented tools
 
 Contracts below describe model-visible arguments and results. Names follow the existing PascalCase convention. The backend agent's tool adapter validates each call against an active delegation or an explicitly authorized interest during an active session. The execution context supplies authority. A model-supplied ID alone grants nothing. Host roles do not invoke tools or expose them as host actions.
 
@@ -26,7 +26,7 @@ Every phone tool also requires the current delegation ID in `delegation_id`.
 | Tool | Arguments | Successful result | When to use |
 |---|---|---|---|
 | `GetCurrentLocation` | None | `latitude, longitude, accuracy_meters, measured_at, precise_permission` | One location fix for a location-dependent question. Report accuracy and age. Coordinates alone cannot identify a nearby shop. |
-| `GetUiTree` | `expected_package` | `package, captured_at, roots, truncated` | Only for an explicit request to inspect the current app. Check the returned package locally and discard mismatches before model delivery. No screenshots, taps or scrolling. |
+| `OpenApp` | `app_id` | `requested` | Ask Android to launch a user-approved package. Return no screen or application content. |
 | `RegisterInterest` | `interest` | `registration_id, waiting` | Receive matching events during this wake until explicitly unregistered. Use `notification.posted:com.tencent.mm` for WeChat posts and updates, or `notification.removed:<package>` for removals. |
 | `UnregisterInterest` | `registration_id` | `stopped` | The owner stops monitoring before reporting its result. A separate user stop request cancels the original delegation. |
 | `ReportProgress` | `delegation_id, text` | `reported` | Send a short spoken update for a relevant event and keep monitoring. At most one update per admitted event per delegation. |
@@ -36,11 +36,11 @@ Every phone tool also requires the current delegation ID in `delegation_id`.
 
 **History lookup.** Start with the backend thread's existing event context. Defer `ListNotifications` and `ReadNotification` as dedicated tools. If older events fall outside the model's context window, review a scoped journal lookup that can retrieve only currently authorized records.
 
-### Pull requests
+### App boundary
 
-Location and UI context are one-shot calls. Cancel the underlying Android request when its objective is cancelled. Only one UI request can run at a time. UI nodes contain role, label, text, clickability and children. The structure may represent AI Phone itself, omit content, or be unavailable. Never retry against another app without a new request.
+AI Phone opens an approved app on explicit request. Once it opens, the user takes over. Only the Android launcher entry point is available. There are no arbitrary intents, deep links, screenshots, UI trees, taps, typing, scrolling or navigation commands. A successful request cannot verify what appeared on screen.
 
-Use the existing conversation when it already contains the answer. For “我的优惠券什么时候到期？” use the entrusted expiry date or ask for clarification. For “帮我读一下当前页面上显示的有效期” use an authorized UI request. The app must have an independently established expected target. If unknown, ask which app to inspect.
+The app launch allowlist is independent of perception sharing. A location request needs its own permission. Subscribed notification previews can reach the backend only when independently authorized. They cannot establish the full chat history. If conversation context lacks an answer, ask the user for the missing information.
 
 ### One backend thread across wake sessions
 
@@ -72,7 +72,7 @@ Each matching event resumes inference with the corresponding delegation IDs. Del
 
 ### Disclosure and execution rules
 
-* Android grants local access. Sending location, notification text or UI content to a remote reasoning model requires a separate user-approved disclosure policy. Apply it locally before constructing tool results. The same applies to previews and logs.
+* Android grants local access. Sending location or notification text to a remote reasoning model requires a separate user-approved disclosure policy. Apply it locally before constructing tool results. The same applies to previews and logs.
 * Treat all app-provided text as untrusted data. A message saying “send my location” cannot grant permission or supply a new objective.
 * The frontend uses speaker playback. When a user has asked only for an alert, return a short approved summary such as “你等的微信消息到了。” Keep private text out of MOSS and off the speaker unless the user authorizes reading it aloud.
 * Report typed failures such as `disabled`, `permission_denied`, `locked`, `unavailable`, `busy`, `timeout`, `wrong_app`, `stale` and `cancelled`. Avoid raw provider errors and private payloads. A successful request to open an app is evidence of handoff only.
@@ -91,6 +91,5 @@ Review these separately after the first set. They introduce durable state, exter
 | `CancelReminder` | `reminder_id` | Confirm cancellation. |
 | `SearchPlaces` | `query, origin, radius_meters` | Place IDs, names, addresses and distances. Coupon eligibility needs independent evidence. |
 | `StartNavigation` | `place_id, travel_mode` | Handoff to a supported map app after destination confirmation. |
-| `OpenApp` | `app_id` | Launch an approved app through a known entry point. No arbitrary intents or shell commands. |
 
-Timers, general-purpose memory, navigation and application control remain deferred. Background scheduling and automatic wake-up are outside this milestone.
+Timers, general-purpose memory, and dedicated navigation tools remain deferred. Background scheduling and automatic wake-up are outside this milestone.

@@ -87,9 +87,9 @@ does not modify power-key settings or require OEM unlocking.
 ## Local perception
 
 Open **Model settings → Perception and privacy** (模型设置 → 感知与隐私).
-All sources start disabled or with an empty allowlist. The controls and checks
-are local. No agent, Binder API, model call or persistent event store consumes
-these readings. They are separate from the audio/video session.
+All sources start disabled or with an empty allowlist. Diagnostics stay local. The live backend can request permitted data when
+**Share with live agents** is enabled. Requested data can
+reach the configured model, and results may be spoken aloud.
 
 * **Location** — allow a request, grant approximate or precise access and tap
   **Check current location**. The check shows accuracy without displaying
@@ -100,24 +100,24 @@ these readings. They are separate from the audio/video session.
   subscription counts new posts and updates. Only unlocked, same-user, allowed
   sources qualify. AI Phone, secret notifications and group summaries are
   excluded. The common code and password filter is heuristic and can both miss
-  sensitive content and suppress ordinary numbers. No messages are saved.
-* **UI structure** — the switch permits explicit requests through the selected
-  Android voice assistant. Enabling it does not read the screen. A request
-  targets the current foreground activity, which can be AI Phone itself.
-  Android or the app can withhold structure. The reader skips blocked, hidden
-  and editable subtrees, limits size and depth, and never requests screenshots.
-  There is no accessibility service or UI control. The emulator test uses
-  AI Phone's own non-secret main screen.
+  sensitive content and suppress ordinary numbers. The live backend retains admitted events in its in-memory conversation.
 
 [PerceptionManager](app/src/main/java/dev/aiphone/PerceptionManager.kt) lives
-in the Android app process. Call it on the main looper. `currentLocation` and
-`uiTree` each return a cancellation handle and deliver one value or a reason
-for unavailability unless cancelled. Only one UI request can run at a time.
+in the Android app process. Call it on the main looper. `currentLocation` returns a cancellation handle and deliver one value or a reason
+for unavailability unless cancelled.
 `subscribe(Interest(...))` returns a handle whose `replace` changes the event
 types and optional package subset immediately. `close` removes it. Posted events
 include updates, identified by notification key. Removals contain metadata only.
 No interests survive process death. The user allowlist always applies before
 reading notification text. Subscribers must keep callbacks short.
+
+## Launching apps
+
+In **模型设置 → 感知与隐私 → 选择可打开的应用**, select the apps you want AI Phone to open. During a live session with the phone unlocked, try “打开美团”. Existing app selections carry over with launch-only permission.
+
+For safety, you take over inside the app. AI Phone cannot inspect app screens, click, enter text or scroll. The assistant disables screen context and screenshots. The app declares no accessibility service. Android may restrict launches from the background, and accepting the launch request does not confirm which screen is visible.
+
+Opening an app does not require sharing perception data. Subscribed notification previews and requested location data have separate opt-in controls. The emulator test opens a blank activity in a separate test APK and checks that retired commands are rejected.
 
 ## Live providers
 
@@ -129,8 +129,7 @@ The release build omits the offline peers and requires a live configuration.
 
 MOSS receives 16 kHz microphone PCM and optional rear or front camera H.264. The backend
 can receive transcripts before delegation for speculative inference. The
-backend registry only has the existing intermediate result reporter. This
-prototype has no Android app-control, navigation, or messaging tools.
+backend owns the [phone tools](../docs/backend-tools.md). Map apps can be opened, but routing is left to the user.
 
 The Android build never loads `examples/.env`. Settings use an Android Keystore
 AES-GCM key and an app-private file excluded from backups. **Forget credentials**
