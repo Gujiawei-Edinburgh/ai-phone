@@ -31,6 +31,57 @@ The installed standard JDK can be selected with
 The Mac's GraalVM 17 distribution failed the Android Gradle plugin's
 `jlink` transform. Use the standard JDK for this build.
 
+## Include AI Phone in an Android product
+
+The [ROM integration](rom/) packages the release APK and its embedded ARM64
+Rust runtime for an external Android source tree. The initial target is
+Android 12 `sdk_phone64_arm64-userdebug`. Keep the vanilla build separate
+until it has booted successfully.
+
+On the app build host, use the same prerequisites as above plus zip and unzip.
+Run both commands after changing the app or agent. The packaging script uses
+the existing unsigned release APK and does not rebuild it.
+
+```sh
+cd android
+./gradlew :app:assembleRelease && ./rom/package.sh
+```
+
+Copy `app/build/distributions/ai-phone-arm64.zip` to the ROM build host.
+From the root of the external checkout, extract it into a dedicated directory.
+
+```sh
+mkdir -p vendor/ai-phone
+unzip ~/ai-phone-arm64.zip -d vendor/ai-phone
+```
+
+Include the following line in the selected product makefile. For the reference
+emulator this is `device/generic/goldfish/64bitonly/product/sdk_phone64_arm64.mk`.
+
+```make
+$(call inherit-product, vendor/ai-phone/ai-phone.mk)
+```
+
+Check the module first, then rebuild the product image.
+
+```sh
+source build/envsetup.sh
+lunch sdk_phone64_arm64-userdebug
+m -j12 AIPhone
+m -j12
+```
+
+After booting the rebuilt image on a clean emulator, run
+`adb -e shell pm path dev.aiphone`. Expect a path under `/product/app/AIPhone/`.
+Launch AI Phone and check that it still requests microphone access. The release
+build requires provider configuration for live sessions. Keep credentials out
+of the image.
+
+Soong signs the APK with the product's default app certificate. Use appropriate
+release signing keys for distributed images. This installs a regular product
+app with its own UID and existing permission prompts. It does not grant privileged
+permissions, register a framework service, or change the power gesture.
+
 ## First session
 
 1. Open **AI Phone**. The sliders button opens **Model settings**. Leave

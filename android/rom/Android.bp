@@ -1,0 +1,7 @@
+// Sign the unsigned Gradle APK with the product's default app certificate.
+android_app_import {
+    name: "AIPhone",
+    apk: "AIPhone.apk",
+    default_dev_cert: true,
+    product_specific: true,
+}
