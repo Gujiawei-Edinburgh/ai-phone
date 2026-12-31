@@ -31,6 +31,12 @@ The installed standard JDK can be selected with
 The Mac's GraalVM 17 distribution failed the Android Gradle plugin's
 `jlink` transform. Use the standard JDK for this build.
 
+## Test double-press power in Android 12
+
+The [framework test](rom/android-12/README.md) runs in `system_server` on the
+reference emulator. It requires no APK or model credentials. It logs a request
+without starting capture.
+
 ## Include AI Phone in an Android product
 
 The [ROM integration](rom/) packages the release APK and its embedded ARM64

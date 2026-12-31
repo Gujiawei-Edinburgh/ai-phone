@@ -1,0 +1,26 @@
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -2182,4 +2182,7 @@
+             if (GestureLauncherService.isGestureLauncherEnabled(context.getResources())) {
++                if (Build.IS_DEBUGGABLE) {
++                    mSystemServiceManager.startService(AgentManagerService.class);
++                }
+                 t.traceBegin("StartGestureLauncher");
+                 mSystemServiceManager.startService(GestureLauncherService.class);
+                 t.traceEnd();
+--- a/services/core/java/com/android/server/GestureLauncherService.java
++++ b/services/core/java/com/android/server/GestureLauncherService.java
+@@ -496,6 +496,13 @@
+                     + " consecutive slow power button taps detected");
+         }
+         if (launchCamera) {
++            final AgentManagerService agent = LocalServices.getService(AgentManagerService.class);
++            if (agent != null && isUserSetupComplete() && agent.onPowerDoublePress()) {
++                // Consume the event without signalling a camera launch to PhoneWindowManager.
++                // Keep counting taps so the emergency gesture can still fire.
++                outLaunched.value = false;
++                return true;
++            }
+             Slog.i(TAG, "Power button double tap gesture detected, launching camera. Interval="
+                     + powerTapInterval + "ms");
+             launchCamera = handleCameraGesture(false /* useWakelock */,
